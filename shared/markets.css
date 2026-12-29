@@ -1,4 +1,12 @@
-/* Keep the shared market control in the existing position of the site heading. */
+/* A shared home link replaces the old decorative chart symbol. */
+html body .site-bar .site-name::before,html body .site-bar .site-name::after { display:none; }
+html body .site-name .wasl-brand {
+  display:inline-flex; align-items:center; flex:none; gap:6px;
+  color:var(--pf-ink); font-size:24px; line-height:1.5; font-weight:800;
+  text-decoration:none; border-radius:10px;
+}
+.wasl-brand img { display:block; width:38px; height:38px; }
+.wasl-brand:focus-visible { outline:2px solid var(--pf-gold); outline-offset:2px; }
 html body .site-bar .site-name { gap: 9px; }
 .site-bar .market-options {
   display: inline-flex;
@@ -40,7 +48,6 @@ html body .site-name .market-options a[aria-current] {
   html body .site-bar .site-nav { min-width: 0; }
 }
 @media (max-width: 470px) {
-  html body .site-bar .site-name::before,html body .site-bar .site-name::after { display: none; }
   html body .site-name .market-options a { padding-inline: 9px; }
 }
 @media (max-width: 374px) {
@@ -54,7 +61,7 @@ html body .site-name .market-options a[aria-current] {
   }
   html body .site-bar:has(.sector-switch) .theme-switch { margin-inline-start: auto; }
 }
-@media (max-width:420px) {
+@media (max-width:540px) {
   html body .site-bar .theme-switch button { font-size:0; padding-inline:10px; }
   html body .site-bar { column-gap:6px; }
 }
@@ -62,4 +69,35 @@ html body .site-name .market-options a[aria-current] {
   body.banks-page .bank-chart-control, body.banks-page #bank-chart-metric {
     min-width: 0; max-width: 100%; width: 100%; text-overflow: ellipsis;
   }
+}
+
+@media (max-width: 760px) {
+  html body .site-name .wasl-brand { font-size:20px; gap:4px; }
+  .wasl-brand img { width:32px; height:32px; }
+}
+@media (max-width: 420px) {
+  html body .site-bar .site-name { gap:6px; }
+  html body .site-name .market-options a { padding-inline:7px; }
+  html body .site-bar .theme-switch button { padding-inline:7px; }
+}
+@media (max-width: 359px) {
+  html body .site-name .wasl-brand { font-size:18px; }
+  .wasl-brand img { width:28px; height:28px; }
+  html body .site-bar .theme-switch button { padding-inline:5px; }
+}
+/* Let the price caption wrap inside its own space before displacing controls. */
+@media (min-width: 761px) {
+  html body .site-bar .hero-date { flex: 1 1 155px; max-width: max-content; min-width: 0; }
+  html body .site-bar:has(.hero-date) { column-gap: 8px; }
+  html body .site-bar:has(.hero-date) .site-nav a { padding-inline: 7px; }
+}
+@media (max-width: 440px) {
+  html body .site-bar:has(.co-jump) { column-gap: 5px; }
+  html body .site-bar:has(.co-jump) .site-name { gap: 5px; }
+  html body .site-bar:has(.co-jump) .market-options a { font-size: 12px; padding-inline: 5px; }
+  html body .site-bar:has(.co-jump) .theme-switch button { padding-inline: 6px; }
+}
+@media (max-width: 340px) {
+  html body .site-bar:has(.co-jump) { column-gap: 3px; padding-inline: 7px; }
+  html body .site-bar:has(.co-jump) .theme-switch button { padding-inline: 4px; }
 }

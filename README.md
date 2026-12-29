@@ -1,4 +1,6 @@
-# أسواق الأسهم
+# وَصْل
+
+سوقان في مكان واحد.
 
 ⁧[الموقع الموحّد](https://portalnode.github.io/markets/) · [السوق السعودي](https://portalnode.github.io/markets/sa/) · [السوق الأمريكي الشرعي](https://portalnode.github.io/markets/us/)⁩
 

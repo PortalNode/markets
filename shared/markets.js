@@ -1,4 +1,11 @@
 (() => {
+  // Stock pickers rewrite the title without navigating to another page.
+  const prefix = 'وَصْل | ';
+  const brandTitle = () => {
+    if (!document.title.startsWith(prefix)) document.title = prefix + document.title;
+  };
+  brandTitle();
+  new MutationObserver(brandTitle).observe(document.querySelector('title'), {childList:true, characterData:true, subtree:true});
   const active = document.querySelector('.market-options [aria-current]');
   const link = document.querySelector('[data-switch-market]');
   if (!active || !link) return;

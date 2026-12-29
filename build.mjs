@@ -10,6 +10,12 @@ const names = { sa: 'السعودي', us: 'الأمريكي' };
 const labels = { sa: 'السوق السعودي', us: 'السوق الأمريكي الشرعي' };
 const usDirs = ['logos', 'scanner', 'ohlc', 'vendor', 'intraday'];
 
+// The landing page defines the app metadata and icons for both markets.
+const brandHead = readFileSync('shared/index.html','utf8').split('\n')
+  .filter(line=>/^  <(?:meta name="(?:application-name|apple-mobile-web-app-title)"|link rel="(?:manifest|icon|apple-touch-icon)")/.test(line))
+  .map(line=>line.replace('href="','href="../')).join('\n');
+const brandLink = '<a class="wasl-brand" href="index.html" aria-label="وَصْل، الصفحة الرئيسية"><img src="../brand/wasl.svg" width="38" height="38" alt="">وَصْل</a>';
+
 function makeSwitch(code, page) {
   const other = code === 'sa' ? 'us' : 'sa';
   const destination = pages.includes(page) ? page :
@@ -30,11 +36,13 @@ function integrate(path, code, page) {
   const heading = /(<h1[^>]*class="site-name"[^>]*>).*?<\/h1>/;
   if (!heading.test(original) || !original.includes('</head>')) throw Error('Unexpected header in ' + path);
   const html = original
+    .replace(/<title>([^<]*)<\/title>/, (_, title) => '<title>وَصْل | ' + (page==='index.html' ? labels[code] : title) + '</title>')
+    .replace(/[ \t]*<link rel="(?:manifest|icon|apple-touch-icon)"[^>]*>\n?/g,'')
+    .replace('</head>', brandHead+'\n</head>')
     .replace(/(<script (?:type="module" )?src="(?:app|live|comparison-page|portfolio(?:-page|-store)?|company-quote|company-chart|ta-watchlist)\.js)(?:\?[^"]*)?"/g,'$1?v=chart-prices-1"')
     .replace('</head>', '<script src="../market-prices.js?v=1" data-market="'+code+'"></script>\n</head>')
-    .replace(heading, (_, open) => open + makeSwitch(code, page) + '</h1>')
-    .replace('</head>', '  <link rel="stylesheet" href="../markets.css">\n  <script src="../markets.js" defer></script>\n</head>')
-    .replace(/href="site\.webmanifest[^"]*"/g, 'href="../site.webmanifest"');
+    .replace(heading, (_, open) => open + brandLink + makeSwitch(code, page) + '</h1>')
+    .replace('</head>', '  <link rel="stylesheet" href="../markets.css?v=wasl1">\n  <script src="../markets.js?v=wasl1" defer></script>\n</head>');
   // Some builds rely on the remote intraday feed.
   const files = join(markets[code], 'intraday');
   writeFileSync(path, code === 'us' && !existsSync(files)

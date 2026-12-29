@@ -1,15 +1,24 @@
 {
-  "name":"أسواق الأسهم السعودية والأمريكية",
-  "short_name":"الأسواق",
-  "start_url":"./",
-  "scope":"./",
-  "lang":"ar",
-  "dir":"rtl",
-  "display":"standalone",
-  "background_color":"#151b22",
-  "theme_color":"#151b22",
-  "icons":[
-    {"src":"sa/android-chrome-192x192.png","sizes":"192x192","type":"image/png"},
-    {"src":"sa/android-chrome-512x512.png","sizes":"512x512","type":"image/png"}
-  ]
+  "name": "وَصْل",
+  "short_name": "وَصْل",
+  "start_url": "./",
+  "scope": "./",
+  "lang": "ar",
+  "dir": "rtl",
+  "display": "standalone",
+  "background_color": "#151b22",
+  "theme_color": "#151b22",
+  "icons": [
+    {
+      "src": "brand/wasl-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "brand/wasl-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "description": "سوقان في مكان واحد. متابعة الأسهم السعودية والأمريكية وتحليلها."
 }
