@@ -1091,11 +1091,27 @@
       };
     }
     // The archive is immutable. Only the independent overlay can change between official updates.
+    // A newer regular-session print belongs only to the still-forming interval.
+    function currentPrint(snapshot){
+      const q = window.MarketPrices?.get(symbol);
+      if (!q?.asOf || q.daily || !snapshot || snapshot.fallback || q.asOf < snapshot.asOf ||
+          q.date <= raw.at(-1).time || q.date !== feed.day(snapshot.asOf) ||
+          q.asOf >= feed.close(q.date)) return null;
+      const t = snapshot.bars.at(-1)[0], step = feed.steps[feed.base(state.interval)];
+      return t <= q.asOf && q.asOf < t + step ? q : null;
+    }
     function displayedBars() {
       const all = pendingBar ? [...raw,pendingBar] : raw;
       const daily = state.adj ? adjustDividends(all,dividends) : all;
       if (!intra()) return group(daily,state.interval);
-      const list = feed.aggregate(snapshots.get(feed.base(state.interval)).bars,state.interval);
+      const snapshot = snapshots.get(feed.base(state.interval));
+      const list = feed.aggregate(snapshot.bars,state.interval), last = list.at(-1);
+      const q = currentPrint(snapshot);
+      if (q && last) {
+        last.close = q.price;
+        last.high = Math.max(last.high,q.price);
+        last.low = Math.min(last.low,q.price);
+      }
       if (!state.adj || !dividends.length) return list;
       const factors = dividendFactors(all,dividends);
       const byDate = new Map(all.map((b,i)=>[b.time,factors[i]]));
@@ -1104,6 +1120,22 @@
         return {...b,open:b.open*f,high:b.high*f,low:b.low*f,close:b.close*f};
       });
     }
+    // Keep the daily overlay current without ever editing the stored OHLC series.
+    function alignDaily(){
+      const q = window.MarketPrices?.get(symbol), daily = snapshots.get('1d');
+      if (!pendingBar || !daily || !q?.asOf || q.date !== pendingBar.time || q.asOf < daily.asOf ||
+          (q.asOf === daily.asOf && pendingBar.close === q.price)) return false;
+      pendingBar = {...pendingBar, close:q.price, high:Math.max(pendingBar.high,q.price),
+        low:Math.min(pendingBar.low,q.price), volume:q.volume ?? pendingBar.volume};
+      daily.asOf = q.asOf;
+      return true;
+    }
+    const stopPrices = window.MarketPrices?.watch(() => {
+      if (disposed) return;
+      const changed = alignDaily();
+      const print = intra() && currentPrint(snapshots.get(feed.base(state.interval)));
+      if (intra() ? print && print.price !== data.at(-1)?.close : changed) { refreshSeries(); updateStatus(); }
+    });
     function updateStatus() {
       const t = feed.now(), snapshot = snapshots.get(feed.base(state.interval));
       const date = raw.at(-1).time, official = file.officialThrough >= date;
@@ -1111,12 +1143,15 @@
       let label = (official ? 'إغلاق رسمي' : 'آخر جلسة') + ' ⁦' + dot(date) + '⁩';
       if (quote && snapshot) {
         const settled = intra() && snapshot.asOf >= feed.close(feed.day(snapshot.asOf));
-        const stamp = settled ? snapshot.bars.at(-1)[0] : snapshot.asOf, age = Math.floor(Math.max(0,t-stamp)/60);
+        const stamp = settled ? snapshot.bars.at(-1)[0] : (intra() && currentPrint(snapshot)?.asOf) || snapshot.asOf, age = Math.floor(Math.max(0,t-stamp)/60);
         const sameDay = feed.day(stamp) === feed.day(t);
         const when = (sameDay ? '' : dot(feed.day(stamp))+' ') + feed.hm(stamp);
         label = (snapshot.fallback ? 'آخر شمعة محفوظة' : settled ? 'آخر شمعة' : 'آخر سعر') + ' ⁦' + when + '⁩';
         if (sameDay) label += ' · ' + (t < feed.close(feed.day(t)) ? 'تأخر ' : 'منذ ') + '⁦' + age + '⁩ د';
         if (!intra()) label += ' · مؤقت';
+        const price = window.MarketPrices?.get(symbol);
+        if (intra() && price?.asOf && price.date === feed.day(stamp) && price.price !== data.at(-1)?.close)
+          label += ' · آخر سعر للجلسة ⁦' + f2.format(price.price) + '⁩';
         if (intra() && official && feed.day(stamp) === date) label += ' · الإغلاق الرسمي ⁦' + f2.format(raw.at(-1).close) + '⁩';
       }
       const text = '⁧' + (message ? message+' · ' : '') + label + '⁩';
@@ -1171,10 +1206,19 @@
         const next = await feed.load(symbol,source,controller.signal);
         if (token !== sequence || disposed) return;
         const old = snapshots.get(source);
+        if (source === '1d' && old?.asOf > next.asOf && pendingBar && !old.fallback) {
+          updateStatus(); schedule(token); return;
+        }
         if (old && (old.asOf > next.asOf || (next.fallback && !old.fallback && old.asOf === next.asOf))) throw Error('older snapshot');
         if (feed.steps[id] && !feed.aggregate(next.bars,id).length) throw Error('empty series');
         snapshots.set(source,next);
-        if (source === '1d') pendingBar = feed.provisional(next,raw.at(-1).time);
+        if (source === '1d') {
+          pendingBar = feed.provisional(next,raw.at(-1).time);
+          if (pendingBar) {
+            window.MarketPrices?.chart(symbol,next,raw.at(-1).close);
+            alignDaily();
+          }
+        }
         message = '';
         if (state.interval !== id) switchTo(id);
         else refreshSeries();
@@ -2245,7 +2289,7 @@
 
     const theme = new MutationObserver(() => { if (!chart) return; colors = palette(panel); build(true); });
     current = { destroy({ keepFull = false } = {}) {
-      disposed = true; cancelAnimationFrame(extendFrame); controller?.abort(); clearInterval(heartbeat); clearTimeout(pollTimer); clearTimeout(officialTimer);
+      stopPrices?.(); disposed = true; cancelAnimationFrame(extendFrame); controller?.abort(); clearInterval(heartbeat); clearTimeout(pollTimer); clearTimeout(officialTimer);
       document.removeEventListener('visibilitychange', resume);
       if (isFull() && !keepFull) setFull(false); document.removeEventListener('fullscreenchange', onFullscreenChange); theme.disconnect(); resizeWatch.disconnect(); window.removeEventListener('portfolio:change', onPortfolio); window.removeEventListener('storage', onPortfolioStorage); chart?.remove(); chart = null; } };
     Promise.all([loadLib(), loadPortfolio()]).then(([lib, pf]) => {

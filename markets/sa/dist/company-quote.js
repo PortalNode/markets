@@ -2,7 +2,7 @@
 // (الشارت الكامل في صفحة التحليل الفني technical-analysis.html).
 // تظهر تحت «نبذة عن الشركة» (أو تحت عنوان الشركة إن لم تكن لها نبذة) في صفحات النتائج.
 // تقرأ الرمز من شارة .symbol-badge في العنوان، فتتحدث تلقائيًا عند التنقل بين الشركات.
-// الأسعار من data.json (إغلاق تداول الرسمي)، والربحية والقيمة الدفترية من financial-map.json كما في الصفحة الرئيسية،
+// يطابق السعر الشارت اليومي عبر خدمة الأسعار المشتركة،
 // والشموع اليومية من ohlc/<الرمز>.json.
 (() => {
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -28,6 +28,7 @@
 
   // الصناديق العقارية تُتداول بالوحدات لا بالأسهم
   const UNIT = /(^|\/)reits\.html$/.test(location.pathname) ? 'الوحدة' : 'السهم';
+  let refreshMini = null;
   let stocks = null, financials = null, shown = null;
   const candleCache = new Map();
 
@@ -123,7 +124,7 @@
     const yTicks = [0, 1, 2, 3, 4].map(k => { const v = min + span * k / 4; return `<span style="top:${y(v).toFixed(2)}%">${f2.format(v)}</span>`; }).join('');
     // محور الوقت: ساعات كاملة لليوم، وبداية كل يوم للأيام الخمسة، وثلاث علامات للمدد الطويلة
     const ticks = [];
-    if (intra && sessions === 1) series.forEach((p, i) => { if (p.hm.endsWith(':00') && i > 0 && i < n - 1) ticks.push([i, p.hm]); });
+    if (intra && sessions === 1) series.forEach((p, i) => { if (p.hm?.endsWith(':00') && i > 0 && i < n - 1) ticks.push([i, p.hm]); });
     else if (intra) series.forEach((p, i) => { if (p.first && i > 0) ticks.push([i, `${dmy(p.day)}`]); });
     else [0, Math.round((n - 1) / 2), n - 1].forEach(i => ticks.push([i, series[i].label]));
     const xTicks = ticks.map(([i, text]) => {
@@ -162,6 +163,10 @@
     const yAt = v => 4 + (1 - (v - min) / span) * 92;
     const show = i => {
       const p = series[i];
+      if (p.quote) {
+        legend.textContent = p.full + ' · ' + f2.format(p.c);
+        return;
+      }
       legend.innerHTML = `<span class="cq-mini-when">${esc(p.label)}</span><span>O <bdi>${f2.format(p.o)}</bdi></span><span>H <bdi>${f2.format(p.h)}</bdi></span><span>L <bdi>${f2.format(p.l)}</bdi></span><span>C <bdi>${f2.format(p.c)}</bdi></span>`;
     };
     const hide = () => { cross.hidden = hline.hidden = ytag.hidden = xtag.hidden = true; };
@@ -183,7 +188,7 @@
 
   function card(stock) {
     return `
-      <div class="cq-head"><h3 id="cq-title">${UNIT}</h3><div class="cp-tags"><span class="cp-tag">${stock.priceStatus === 'official_close' ? 'إغلاق رسمي' : 'آخر سعر متاح'} · ${esc(dotDate(stock.priceDate))} · المصدر: تداول السعودية</span></div><div class="cc-trade cq-trade" role="group" aria-label="المحفظة الافتراضية" hidden></div></div>
+      <div class="cq-head"><h3 id="cq-title">${UNIT}</h3><div class="cp-tags"><span class="cp-tag">${esc(window.MarketPrices?.label(stock) || dotDate(stock.priceDate))}</span></div><div class="cc-trade cq-trade" role="group" aria-label="المحفظة الافتراضية" hidden></div></div>
       <div class="cq-body">
         <div class="cq-figures">${figures(stock)}</div>
         <div class="cq-mini-slot"><p class="cq-empty cq-mini-empty">جار تحميل الشارت…</p></div>
@@ -224,12 +229,25 @@
     // يبقى تحت النبذة حتى لو أُعيد رسمها
     if (box.previousElementSibling !== anchor) anchor.after(box);
     shown = symbol;
+    refreshMini = null;
+    window.MarketPrices?.apply(stock);
     box.innerHTML = card(stock);
     window.CompanyChart?.portfolio?.().then(paintTrade);
     const [ohlc, intraday] = await Promise.all([loadCandles(symbol), loadIntraday(symbol)]), slot = box.querySelector('.cq-mini-slot');
     if (shown !== symbol || !slot) return;
-    const render = () => {
+    const render = refreshMini = () => {
       const data = miniSeries(ohlc, miniRange, intraday);
+      const q = window.MarketPrices?.get(symbol);
+      const tail = data?.series.at(-1);
+      if (tail && q && q.date >= tail.day && q.date >= stock.priceDate) {
+        if (q.date === tail.day) {
+          tail.c = q.price; tail.h = Math.max(tail.h,q.price); tail.l = Math.min(tail.l,q.price);
+          if (data.intra && q.asOf && !q.daily) tail.label = tail.full = dotDate(q.date)+' '+riyadh(q.asOf).slice(11,16);
+        } else {
+          const label = dotDate(q.date)+(q.asOf && !q.daily && data.intra ? ' '+riyadh(q.asOf).slice(11,16) : '');
+          data.series.push({day:q.date, c:q.price, h:q.price, l:q.price, o:q.price, label, full:label, first:true, quote:true});
+        }
+      }
       slot.innerHTML = data ? miniHtml(symbol, miniRange, data) : MINI_EMPTY;
       if (data) bindMini(slot, data);
     };
@@ -254,6 +272,13 @@
       financials = map?.snapshot || null;
     } catch (error) { console.warn('Price snapshot unavailable:', error); return; }
     paint();
+    window.MarketPrices?.watch(() => {
+      const stock = stocks.get(shown), box = document.getElementById('company-quote');
+      if (!box || !stock || !MarketPrices.apply(stock)) return;
+      box.querySelector('.cq-figures').innerHTML = figures(stock);
+      box.querySelector('.cp-tag').textContent = MarketPrices.label(stock);
+      refreshMini?.();
+    });
     new MutationObserver(() => { paint(); const box = document.getElementById('company-quote'), anchor = document.getElementById('company-profile'); if (box && anchor && box.previousElementSibling !== anchor) anchor.after(box); }).observe(document.body, { childList: true, subtree: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

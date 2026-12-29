@@ -1,6 +1,6 @@
 // المحفظة الافتراضية: رصيد ابتدائي 10,000$ وتداول افتراضي (أوامر سوقية بآخر سعر، وأوامر بحد سعر معلّقة)، بلا عمولات ولا انزلاق.
 // الحالة = الصفقات والأوامر فقط في localStorage؛ الأرصدة والمراكز والأداء اليومي تُشتق منها (انظر portfolio-page.js).
-// الأوامر المعلّقة (حد سعر) تُنفَّذ أثناء فتح أي صفحة من الموقع (مراقب يعمل كل 3 ثوانٍ مع الوسيط اللحظي)،
+// الأوامر المعلّقة (حد سعر) تُنفَّذ أثناء فتح أي صفحة من الموقع (مراقب يعمل كل 15 ثانية مع الوسيط المتأخر)،
 // وعند فتح الموقع لاحقًا تُفحص بشموع الأيام التي مرّت منذ وضع الأمر.
 // window.Portfolio: { load, save, replay, execute, placeOrder, cancelOrder, lastPrice, equityNow, openTicket, holding, ... }
 (() => {
@@ -83,8 +83,8 @@
     return null;
   }
   const canTrade = async symbol => !!(await stockInfo(symbol));
-  const quoteResult = (q, lq) => ({ price: q.price, date: lq.dateOf(q) || etDate(), live: !!q.status && q.status !== 'Closed', status: q.status, source: 'ناسداك · لحظي' });
-  // آخر سعر: لحظي إن توفر الوسيط، وإلا آخر سعر في data.json
+  const quoteResult = (q, lq) => ({ price: q.price, date: lq.dateOf(q) || etDate(), live: !!q.status && q.status !== 'Closed', status: q.status, source: q.source });
+  // آخر سعر: متأخر إن توفر الوسيط، وإلا آخر سعر في data.json
   async function lastPrice(symbol) {
     const lq = window.LiveQuotes;
     if (lq?.enabled) {
@@ -171,18 +171,20 @@
   }
   const withLock = fn => navigator.locks?.request ? navigator.locks.request('us-halal-portfolio', fn) : fn();
 
-  // أسعار لحظية → تنفيذ الأوامر التي تحقق شرطها. quotes: Map(رمز → {price,status,time})
+  // أسعار متأخرة → تنفيذ الأوامر التي تحقق شرطها. quotes: Map(رمز → {price,status,time})
   function processOrders(quotes) {
     return withLock(async () => {
       const state = load(), lq = window.LiveQuotes, filled = [];
       for (const o of openOrders(state)) {
         const q = quotes.get(o.symbol);
         if (!(q?.price > 0)) continue;
+        if (window.MarketPrices && (MarketPrices.offline || !q.asOf || q.asOf*1000 < Date.parse(o.createdAt) ||
+            Date.now()-q.asOf*1000 > 30*60*1000)) continue;
         const hit = o.side === 'buy' ? q.price <= o.limit : q.price >= o.limit;
         if (!hit) continue;
         // سعر التنفيذ: الأفضل للمستخدم بين سعر الأمر والسعر الحالي
         const price = o.side === 'buy' ? Math.min(o.limit, q.price) : Math.max(o.limit, q.price);
-        filled.push({ o, t: fillOrder(state, o, price, lq?.dateOf?.(q) || etDate(), 'أمر بحد سعر · لحظي') });
+        filled.push({ o, t: fillOrder(state, o, price, lq?.dateOf?.(q) || etDate(), 'أمر بحد سعر · متأخر') });
       }
       if (filled.length) { save(state); filled.forEach(({ o, t }) => toast(t ? `تم تنفيذ أمرك: ${o.side === 'buy' ? 'شراء' : 'بيع'} ${f4.format(o.qty)} من ${o.symbol} بسعر ${f2.format(t.price)}$` : `أُلغي أمر ${o.symbol}: ${o.reason}`)); }
       return filled.length;
@@ -227,7 +229,7 @@
     watching = true;
     const loop = () => {
       const lq = window.LiveQuotes;
-      watchTimer = setTimeout(async () => { try { await tickOrders(); } catch { /* يُعاد في الدورة التالية */ } loop(); }, lq?.enabled && lq.isExtendedHours() ? 3000 : 60000);
+      watchTimer = setTimeout(async () => { try { await tickOrders(); } catch { /* يُعاد في الدورة التالية */ } loop(); }, lq?.enabled && lq.isExtendedHours() ? 15000 : 60000);
     };
     tickOrders().catch(() => {}).finally(loop);
   }
@@ -280,7 +282,7 @@
       const el = box.querySelector('[data-pf-price]');
       if (!el || !state.quote) return;
       const q = state.quote;
-      el.innerHTML = `<b>${f2.format(q.price)}$</b><small>${q.live ? '<i class="pf-live">●</i> لحظي' : 'آخر سعر متاح'} · ${esc(q.source)}</small>`;
+      el.innerHTML = `<b>${f2.format(q.price)}$</b><small>${q.live ? '<i class="pf-live">●</i> متأخر' : 'آخر سعر متاح'} · ${esc(q.source)}</small>`;
       const eq = box.querySelector('[data-pf-equity]');
       if (eq && state.equity != null) eq.textContent = f2.format(state.equity);
       paintEstimate();

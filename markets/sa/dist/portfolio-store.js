@@ -94,12 +94,22 @@
   }
   let pricesPromise = null;
   // خريطة الرمز ← بيانات السهم مع قطاعه (تُجلب مرة لكل صفحة)
-  const loadPrices = (url = 'data.json') => pricesPromise ??= fetch(url, { cache: 'no-cache' }).then(r => r.json()).then(d => {
+  const snapshotPrices = (url = 'data.json') => pricesPromise ??= fetch(url, { cache: 'no-cache' }).then(r => r.json()).then(d => {
     const map = new Map();
     for (const sector of d.sectors || []) for (const st of sector.stocks || []) map.set(String(st.symbol), { ...st, sector: sector.name });
     map.asOf = d.asOf; map.priceDate = d.priceDate;
     return map;
   }).catch(() => { pricesPromise = null; return new Map(); });
+  const loadPrices = async (url = 'data.json') => {
+    const map = await snapshotPrices(url);
+    const stream = globalThis.MarketPrices;
+    if (stream && url === 'data.json') {
+      await stream.quotes([]);
+      for (const stock of map.values()) stream.apply(stock);
+      map.asOf = [...map.values()].reduce((last,s) => s.priceDate > last ? s.priceDate : last, map.asOf || '');
+    }
+    return map;
+  };
   const refreshPrices = () => { pricesPromise = null; };
 
   /* ---------- الملخص ---------- */

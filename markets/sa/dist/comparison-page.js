@@ -516,7 +516,14 @@ const cache = new Map();
 // data.json (ملف الصفحة الرئيسية): ترتيب الشركات من الأكبر قيمة سوقية، وبنود «التقييم الحالي».
 // عند تعذره يبقى ترتيب الملف وتختفي بنود التقييم.
 const pricesPromise = fetch('data.json').then(r => r.ok ? r.json() : null).catch(e => { console.warn('data.json unavailable:', e); return null; })
-  .then(p => { market = marketIndex(p); marketAsOf = marketDate(p); return marketCapMap(p); });
+  .then(p => {
+    if(p) window.MarketPrices?.watch(()=>{
+      MarketPrices.applySnapshot(p);
+      market = marketIndex(p); marketAsOf = marketDate(p); caps = marketCapMap(p);
+      if(annual && state.group === 'market') render();
+    });
+    market = marketIndex(p); marketAsOf = marketDate(p); return marketCapMap(p);
+  });
 let caps = new Map();
 async function fetchSector(slug){
   if(!cache.has(slug)) cache.set(slug, (async () => {

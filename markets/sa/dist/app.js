@@ -153,11 +153,12 @@ function isMarketHours(now=new Date()){
 }
 function paintPriceStatus(){
   const source=data?.priceSource||{},messages=[];
+  if(data?.chartStatus)messages.push(data.chartStatus);
   if(source.warning)messages.push(source.warning);
   if(source.unavailableSymbols>0)messages.push(`السعر غير متاح لـ ${source.unavailableSymbols} سهمًا.`);
   const checked=checkedLabel(source.checkedAt);
   messages.push(checked?`آخر فحص لنسخة الأسعار: ${checked}.`:'وقت آخر فحص لنسخة الأسعار غير متاح.');
-  if(isMarketHours() && Number.isFinite(timestamp(source.checkedAt)) && Date.now()-timestamp(source.checkedAt)>35*60*1000)messages.push('نسخة الأسعار قديمة: مضى أكثر من 35 دقيقة على آخر فحص خلال ساعات التداول المعتادة.');
+  if(!data?.chartStatus && isMarketHours() && Number.isFinite(timestamp(source.checkedAt)) && Date.now()-timestamp(source.checkedAt)>35*60*1000)messages.push('نسخة الأسعار قديمة: مضى أكثر من 35 دقيقة على آخر فحص خلال ساعات التداول المعتادة.');
   if(priceRefreshError)messages.push(priceRefreshError);
   const node=$('price-status');if(node)node.textContent=messages.join(' ');
 }
@@ -177,6 +178,7 @@ function paintSnapshot(){
 }
 function stockPriceLabel(stock){
   const date=displayDate(stock.priceDate);
+  if(globalThis.MarketPrices) return MarketPrices.label(stock);
   const status=stock.priceStatus==='official_close'?'إغلاق رسمي':stock.priceStatus==='unavailable'||stock.price==null?'السعر غير متاح':'سعر متأخر · غير مؤكد رسميًا';
   return `${status} · ${date||'تاريخ السعر غير متاح'} · المصدر: ${providerLabel(stock.priceSource || data.priceSource?.provider)}`;
 }
@@ -648,9 +650,15 @@ async function refreshPrices(){
     const initial=!data;
     data=result;
     priceRefreshError='';
-    // لا نستخدم Yahoo إلا داخل جلسة السوق. فشل المسار المباشر لا يمنع
-    // عرض آخر لقطة موثوقة من data.json ولا يغيّرها.
-    if(snapshotNeedsLiveQuotes(data)){
+    if(globalThis.MarketPrices){
+      MarketPrices.applySnapshot(data);
+      if(initial) MarketPrices.watch(()=>{
+        MarketPrices.applySnapshot(data);
+        const scrolls=[...document.querySelectorAll('.table-wrap')].map(w=>w.scrollLeft);
+        paintSnapshot();paintMarketSummary();globalThis.MarketMovers?.paint(data);applyFinancials();
+        document.querySelectorAll('.table-wrap').forEach((w,i)=>{if(scrolls[i])w.scrollLeft=scrolls[i];});
+      });
+    } else if(snapshotNeedsLiveQuotes(data)){
       try{
         const liveUpdated=await applyTradingViewLivePrices(data);
         // Outside the session an absent newer quote is normal (holiday, weekend).

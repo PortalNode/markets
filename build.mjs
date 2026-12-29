@@ -29,10 +29,13 @@ function integrate(path, code, page) {
   const original = readFileSync(path, 'utf8');
   const heading = /(<h1[^>]*class="site-name"[^>]*>).*?<\/h1>/;
   if (!heading.test(original) || !original.includes('</head>')) throw Error('Unexpected header in ' + path);
-  const html = original.replace(heading, (_, open) => open + makeSwitch(code, page) + '</h1>')
+  const html = original
+    .replace(/(<script (?:type="module" )?src="(?:app|live|comparison-page|portfolio(?:-page|-store)?|company-quote|company-chart|ta-watchlist)\.js)(?:\?[^"]*)?"/g,'$1?v=chart-prices-1"')
+    .replace('</head>', '<script src="../market-prices.js?v=1" data-market="'+code+'"></script>\n</head>')
+    .replace(heading, (_, open) => open + makeSwitch(code, page) + '</h1>')
     .replace('</head>', '  <link rel="stylesheet" href="../markets.css">\n  <script src="../markets.js" defer></script>\n</head>')
     .replace(/href="site\.webmanifest[^"]*"/g, 'href="../site.webmanifest"');
-  // The US feed normally supplies the intraday view via LiveQuotes.
+  // Some builds rely on the remote intraday feed.
   const files = join(markets[code], 'intraday');
   writeFileSync(path, code === 'us' && !existsSync(files)
     ? html.replace('<html ', '<html data-intraday="remote" ') : html);
@@ -54,6 +57,20 @@ for (const [code, source] of Object.entries(markets)) {
     cpSync(join(source, file.name), path, { recursive: true });
     if (file.name.endsWith('.html')) integrate(path, code, file.name);
   }
+  // A compact index of settled chart closes keeps all screens on the same session.
+  const closes = {};
+  const data = JSON.parse(readFileSync(join(dest,'data.json')));
+  const symbols = data.sectors.flatMap(s=>s.stocks).filter(s=>!s.suspended).map(s=>String(s.symbol));
+  symbols.push(code==='us'?'SPX':'TASI');
+  for (const symbol of symbols) {
+    const path = join(dest,'ohlc',symbol+'.json');
+    if (!existsSync(path)) continue;
+    const f = JSON.parse(readFileSync(path));
+    const i = f.d.findLastIndex(day=>day<=f.officialThrough);
+    if (i>=0 && String(f.symbol)===symbol && f.c[i]>0)
+      closes[symbol] = [f.d[i],f.c[i],f.c[i-1]??null];
+  }
+  writeFileSync(join(dest,'chart-closes.json'),JSON.stringify({market:code,closes}));
 }
 // Only replace the generated directory once both builds have succeeded.
 if (existsSync('site')) {

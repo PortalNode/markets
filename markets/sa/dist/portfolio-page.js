@@ -83,5 +83,6 @@
   const refresh = async () => { prices = await P.loadPrices(); render(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { P.refreshPrices(); refresh(); } });
   render();
+  window.MarketPrices?.watch(refresh);
   refresh();
 })();

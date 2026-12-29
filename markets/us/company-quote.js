@@ -2,7 +2,7 @@
 // (الشارت الكامل في صفحة التحليل الفني technical-analysis.html).
 // تظهر تحت «نبذة عن الشركة» (أو تحت عنوان الشركة إن لم تكن لها نبذة) في صفحات النتائج.
 // تقرأ الرمز من شارة .symbol-badge في العنوان، فتتحدث تلقائيًا عند التنقل بين الشركات.
-// الأسعار من data.json (إغلاق تداول الرسمي)، والربحية والقيمة الدفترية من financial-map.json كما في الصفحة الرئيسية،
+// يطابق السعر الشارت اليومي عبر خدمة الأسعار المشتركة،
 // والشموع اليومية من ohlc/<الرمز>.json.
 (() => {
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,6 +27,7 @@
 
   // الصناديق العقارية تُتداول بالوحدات لا بالأسهم
   const UNIT = 'السهم';
+  let refreshMini = null;
   let stocks = null, financials = null, shown = null;
   const candleCache = new Map();
 
@@ -68,43 +69,11 @@
   const NY_PARTS = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const riyadh = epoch => { const p = Object.fromEntries(NY_PARTS.formatToParts(new Date(epoch * 1000)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
 
-  // جلسة اليوم (أو آخر جلسة) من وسيط الأسعار اللحظية: صفقات ناسداك دقيقة بدقيقة، تُستخدم لشارت «يوم» حين لا يوجد ملف intraday
-  const sessionCache = new Map();
-  const loadSession = symbol => {
-    const lq = window.LiveQuotes;
-    if (!lq?.enabled) return Promise.resolve(null);
-    // صفقات ناسداك تصل فارغة في نحو نصف الطلبات: حتى خمس محاولات، ولا يُحفظ الفشل فيعاد الطلب عند اختيار المدة لاحقًا
-    const attempt = async () => {
-      for (let i = 0; i < 5; i++) {
-        try { const d = await lq.session(symbol); if (d?.ticks?.length > 1) return d; } catch { /* المحاولة التالية */ }
-        if (i < 4) await new Promise(resolve => setTimeout(resolve, 700 * (i + 1)));
-      }
-      return null;
-    };
-    if (!sessionCache.has(symbol)) sessionCache.set(symbol, attempt().then(d => { if (!d) sessionCache.delete(symbol); return d; }));
-    return sessionCache.get(symbol);
-  };
-  // صفقات الجلسة العادية (9:30 – 16:00 بتوقيت نيويورك) مجمّعة في شموع 5 دقائق.
-  // ختم الوقت عند ناسداك هو توقيت نيويورك الجداري مكتوبًا كأنه UTC، فيُقرأ بـ UTC مباشرة.
-  function sessionPoints(session) {
-    if (!session?.ticks?.length || !session.date) return [];
-    const buckets = new Map();
-    for (const [ms, price] of session.ticks) {
-      const iso = new Date(ms).toISOString(), day = iso.slice(0, 10), minutes = +iso.slice(11, 13) * 60 + +iso.slice(14, 16);
-      if (day !== session.date || minutes < 570 || minutes > 960 || !(price > 0)) continue;
-      const slot = Math.min(955, Math.floor(minutes / 5) * 5);
-      const b = buckets.get(slot);
-      if (b) { b.h = Math.max(b.h, price); b.l = Math.min(b.l, price); b.c = price; }
-      else buckets.set(slot, { o: price, h: price, l: price, c: price, day, hm: `${String(Math.floor(slot / 60)).padStart(2, '0')}:${String(slot % 60).padStart(2, '0')}` });
-    }
-    return [...buckets.keys()].sort((a, b) => a - b).map(k => buckets.get(k));
-  }
-
   const MINI_EMPTY = '<p class="cq-empty cq-mini-empty">لا تتوفر شموع لهذا السهم بعد.</p>';
   const dmy = iso => `${iso.slice(8, 10)}.${iso.slice(5, 7)}`;
 
   // سلسلة الشارت الصغير: للمدد الطويلة شموع يومية معدلة للتوزيعات (كما في ADJ)، وليوم وخمسة أيام شموع 5 دقائق
-  function miniSeries(file, rangeId, intraday, session) {
+  function miniSeries(file, rangeId, intraday) {
     const calc = window.CompanyChart?.calc;
     if (!calc || !file?.d?.length || file.d.length !== file.c?.length) return null;
     const raw = file.d.map((time, i) => {
@@ -115,12 +84,10 @@
     const bars = calc.adjustDividends(raw, dividends);
     const range = MINI_RANGES.find(r => r.id === rangeId) || MINI_RANGES[4];
     let series, base, intra = false;
-    // شموع 5 دقائق: من ملف intraday إن وُجد، وإلا جلسة اليوم من الوسيط اللحظي (تكفي لشارت «يوم» فقط)
     let points = intraday?.t?.length > 1 ? intraday.t.map((t, i) => {
       const c = intraday.c[i], iso = riyadh(t);
       return { o: intraday.o?.[i] ?? c, h: intraday.h?.[i] ?? c, l: intraday.l?.[i] ?? c, c, day: iso.slice(0, 10), hm: iso.slice(11, 16) };
     }) : [];
-    if (range.sessions === 1 && points.length < 2) points = sessionPoints(session);
     const enoughIntraday = range.sessions && points.length > 1 && new Set(points.map(p => p.day)).size >= range.sessions;
     if (enoughIntraday) {
       // آخر جلسات التداول، ونقطة الأساس إغلاق الجلسة السابقة لأول جلسة معروضة
@@ -128,21 +95,11 @@
       series = points.filter(p => days.includes(p.day)).map(p => ({ ...p, label: range.sessions === 1 ? p.hm : `${dmy(p.day)} ${p.hm}`, full: `${dmy(p.day)}.${p.day.slice(0, 4)} ${p.hm}`, first: false }));
       series.forEach((p, i) => { p.first = i === 0 || series[i - 1].day !== p.day; });
       const previous = raw.filter(b => b.time < days[0]).at(-1);
-      base = previous ? previous.close : num(session?.prevClose) ?? series[0].c;
-      // آخر نقطة: سعر الإغلاق الرسمي من الشموع اليومية إن وُجد لذلك اليوم، وأثناء الجلسة آخر سعر حي
-      // (لا يُستخدم سعر ما بعد الإغلاق، فيطابق التغير اليومي الرسمي)
-      const tail = series.at(-1), official = raw.at(-1).time === tail.day ? raw.at(-1).close : null;
-      const live = official == null && session?.date === tail.day && /^open$/i.test(session?.status || '') ? num(session.close) : null;
-      const close = official ?? live;
-      if (close > 0) { tail.c = close; tail.h = Math.max(tail.h, close); tail.l = Math.min(tail.l, close); }
+      base = previous ? previous.close : series[0].c;
       intra = true;
     } else if (range.sessions) {
       // بلا شموع دقائق: إغلاقات يومية لآخر الجلسات، تبدأ من إغلاق الجلسة التي قبلها (لا يُعرض التاريخ كله أبدًا)
-      let daily = raw;
-      if (session?.date && num(session.close) > 0 && session.date > raw.at(-1).time) {
-        const c = session.close;
-        daily = [...raw, { time: session.date, open: num(session.open) ?? c, high: Math.max(num(session.high) ?? c, c), low: Math.min(num(session.low) ?? c, c), close: c }];
-      }
+      const daily = raw;
       series = daily.slice(-(range.sessions + 1)).map(b => ({ o: b.open, h: b.high, l: b.low, c: b.close, day: b.time, label: dotDate(b.time), full: dotDate(b.time), first: false }));
       base = series[0]?.c;
     } else {
@@ -172,7 +129,7 @@
     const yTicks = [0, 1, 2, 3, 4].map(k => { const v = min + span * k / 4; return `<span style="top:${y(v).toFixed(2)}%">${f2.format(v)}</span>`; }).join('');
     // محور الوقت: ساعات كاملة لليوم، وبداية كل يوم للأيام الخمسة، وثلاث علامات للمدد الطويلة
     const ticks = [];
-    if (intra && sessions === 1) series.forEach((p, i) => { if (p.hm.endsWith(':00') && i > 0 && i < n - 1) ticks.push([i, p.hm]); });
+    if (intra && sessions === 1) series.forEach((p, i) => { if (p.hm?.endsWith(':00') && i > 0 && i < n - 1) ticks.push([i, p.hm]); });
     else if (intra) series.forEach((p, i) => { if (p.first && i > 0) ticks.push([i, `${dmy(p.day)}`]); });
     else [...new Set([0, Math.round((n - 1) / 2), n - 1])].forEach(i => ticks.push([i, series[i].label]));
     const xTicks = ticks.map(([i, text]) => {
@@ -211,6 +168,10 @@
     const yAt = v => 4 + (1 - (v - min) / span) * 92;
     const show = i => {
       const p = series[i];
+      if (p.quote) {
+        legend.textContent = p.full + ' · ' + f2.format(p.c);
+        return;
+      }
       legend.innerHTML = `<span class="cq-mini-when">${esc(p.label)}</span><span>O <bdi>${f2.format(p.o)}</bdi></span><span>H <bdi>${f2.format(p.h)}</bdi></span><span>L <bdi>${f2.format(p.l)}</bdi></span><span>C <bdi>${f2.format(p.c)}</bdi></span>`;
     };
     const hide = () => { cross.hidden = hline.hidden = ytag.hidden = xtag.hidden = true; };
@@ -230,36 +191,9 @@
     link.addEventListener('pointerleave', () => { hide(); show(n - 1); });
   }
 
-  const tagText = stock => stock.priceStatus === 'realtime' ? `سعر لحظي · ${dotDate(stock.priceDate)} · المصدر: ناسداك (آخر صفقة)`
-    : `${(stock.priceStatus === 'close' || stock.priceStatus === 'official_close') ? 'إغلاق الجلسة' : 'سعر متأخر'} · ${dotDate(stock.priceDate)} · المصدر: تريدينغ فيو`;
-  // سعر لحظي للسهم المعروض (وسيط Nasdaq): يحدّث بطاقة الأرقام دون إعادة رسم الصفحة
-  let liveTimer = null, waiting = null;
-  function startLive(symbol, stock, box) {
-    clearTimeout(liveTimer);
-    const lq = window.LiveQuotes;
-    if (!lq?.enabled) return;
-    const tick = async () => {
-      if (shown !== symbol || !box.isConnected) return;
-      if (!document.hidden) {
-        const q = (await lq.quotes([symbol])).get(symbol);
-        if (q && shown === symbol) {
-          stock.price = q.price;
-          if (Number.isFinite(q.pct)) stock.day = q.pct;
-          stock.priceStatus = q.status === 'Closed' ? 'close' : 'realtime';
-          stock.priceDate = lq.dateOf(q) || stock.priceDate;
-          const figs = box.querySelector('.cq-figures'), tag = box.querySelector('#cq-tag');
-          if (figs) figs.innerHTML = figures(stock);
-          if (tag) tag.textContent = tagText(stock);
-        }
-      }
-      liveTimer = setTimeout(tick, lq.isExtendedHours() ? 2000 : 30000);
-    };
-    tick();
-  }
-
   function card(stock) {
     return `
-      <div class="cq-head"><h3 id="cq-title">${UNIT}</h3><div class="cp-tags"><span class="cp-tag" id="cq-tag">${esc(tagText(stock))}</span><span class="pf-trade-btns"><button type="button" class="pf-trade-btn buy" data-pf-trade="buy" data-pf-symbol="${esc(stock.symbol)}">شراء افتراضي</button><button type="button" class="pf-trade-btn sell" data-pf-trade="sell" data-pf-symbol="${esc(stock.symbol)}">بيع</button></span></div></div>
+      <div class="cq-head"><h3 id="cq-title">${UNIT}</h3><div class="cp-tags"><span class="cp-tag" id="cq-tag">${esc(window.MarketPrices?.label(stock) || dotDate(stock.priceDate))}</span><span class="pf-trade-btns"><button type="button" class="pf-trade-btn buy" data-pf-trade="buy" data-pf-symbol="${esc(stock.symbol)}">شراء افتراضي</button><button type="button" class="pf-trade-btn sell" data-pf-trade="sell" data-pf-symbol="${esc(stock.symbol)}">بيع</button></span></div></div>
       <div class="cq-body">
         <div class="cq-figures">${figures(stock)}</div>
         <div class="cq-mini-slot"><p class="cq-empty cq-mini-empty">جار تحميل الشارت…</p></div>
@@ -273,22 +207,6 @@
     const stock = stocks.get(symbol);
     let box = document.getElementById('company-quote');
     if (!stock) { box?.remove(); shown = symbol; return; }
-    // أثناء ساعات السوق ننتظر أول سعر لحظي (حتى 3.5 ثانية) بدل عرض إغلاق أمس
-    const lq = window.LiveQuotes;
-    if (lq?.enabled && lq.isExtendedHours() && !stock._liveFirst) {
-      if (waiting === symbol) return;
-      waiting = symbol;
-      const q = (await Promise.race([lq.quotes([symbol]), new Promise(resolve => setTimeout(() => resolve(null), 3500))]))?.get(symbol);
-      waiting = null;
-      stock._liveFirst = true;
-      if (q) {
-        stock.price = q.price;
-        if (Number.isFinite(q.pct)) stock.day = q.pct;
-        stock.priceStatus = q.status === 'Closed' ? 'close' : 'realtime';
-        stock.priceDate = lq.dateOf(q) || stock.priceDate;
-      }
-      if (document.querySelector('.bank-heading .symbol-badge')?.textContent.trim() !== symbol) return;
-    }
     const anchor = document.getElementById('company-profile') || heading;
     if (!box) {
       box = document.createElement('section');
@@ -299,25 +217,28 @@
     // يبقى تحت النبذة حتى لو أُعيد رسمها
     if (box.previousElementSibling !== anchor) anchor.after(box);
     shown = symbol;
+    refreshMini = null;
+    window.MarketPrices?.apply(stock);
     box.innerHTML = card(stock);
-    startLive(symbol, stock, box);
-    const sessionPromise = loadSession(symbol);
     const [ohlc, intraday] = await Promise.all([loadCandles(symbol), loadIntraday(symbol)]), slot = box.querySelector('.cq-mini-slot');
-    let session = null;
     if (shown !== symbol || !slot) return;
-    const render = () => {
-      const data = miniSeries(ohlc, miniRange, intraday, session);
+    const render = refreshMini = () => {
+      const data = miniSeries(ohlc, miniRange, intraday);
+      const q = window.MarketPrices?.get(symbol);
+      const tail = data?.series.at(-1);
+      if (tail && q && q.date >= tail.day && q.date >= stock.priceDate) {
+        if (q.date === tail.day) {
+          tail.c = q.price; tail.h = Math.max(tail.h,q.price); tail.l = Math.min(tail.l,q.price);
+          if (data.intra && q.asOf && !q.daily) tail.label = tail.full = dotDate(q.date)+' '+riyadh(q.asOf).slice(11,16);
+        } else {
+          const label = dotDate(q.date)+(q.asOf && !q.daily && data.intra ? ' '+riyadh(q.asOf).slice(11,16) : '');
+          data.series.push({day:q.date, c:q.price, h:q.price, l:q.price, o:q.price, label, full:label, first:true, quote:true});
+        }
+      }
       slot.innerHTML = data ? miniHtml(symbol, miniRange, data) : MINI_EMPTY;
       if (data) bindMini(slot, data);
     };
     render();
-    // جلسة اليوم تصل لاحقًا (لا ننتظرها): يُعاد الرسم إن كانت المدة المختارة يومًا أو خمسة أيام
-    const useSession = promise => promise.then(value => {
-      if (!value || session) return;
-      session = value;
-      if (shown === symbol && slot.isConnected && MINI_RANGES.find(r => r.id === miniRange)?.sessions) render();
-    });
-    useSession(sessionPromise);
     // تغيير المدة يعيد رسم الشارت الصغير فقط
     slot.addEventListener('click', event => {
       const b = event.target.closest('[data-mini-range]');
@@ -325,7 +246,6 @@
       event.preventDefault();
       miniRange = b.dataset.miniRange;
       render();
-      if (!session && MINI_RANGES.find(r => r.id === miniRange)?.sessions) useSession(loadSession(symbol));
     });
   }
 
@@ -333,18 +253,15 @@
     try {
       const prices = await fetch('data.json').then(r => r.json());
       stocks = new Map(prices.sectors.flatMap(sector => sector.stocks).map(stock => [String(stock.symbol), stock]));
-      // آخر سعر لحظي محفوظ (إن كان أحدث من لقطة data.json) فلا يظهر سعر أمس أولًا
-      const lq = window.LiveQuotes;
-      if (lq?.enabled) for (const [symbol, q] of lq.loadCache(Date.parse(prices.priceSource?.checkedAt) || 0)) {
-        const stock = stocks.get(symbol);
-        if (!stock) continue;
-        stock.price = q.price;
-        if (Number.isFinite(q.pct)) stock.day = q.pct;
-        stock.priceStatus = q.status === 'Closed' ? 'close' : 'realtime';
-        stock.priceDate = lq.dateOf(q) || stock.priceDate;
-      }
     } catch (error) { console.warn('Price snapshot unavailable:', error); return; }
     paint();
+    window.MarketPrices?.watch(() => {
+      const stock = stocks.get(shown), box = document.getElementById('company-quote');
+      if (!box || !stock || !MarketPrices.apply(stock)) return;
+      box.querySelector('.cq-figures').innerHTML = figures(stock);
+      box.querySelector('.cp-tag').textContent = MarketPrices.label(stock);
+      refreshMini?.();
+    });
     new MutationObserver(() => { paint(); const box = document.getElementById('company-quote'), anchor = document.getElementById('company-profile'); if (box && anchor && box.previousElementSibling !== anchor) anchor.after(box); }).observe(document.body, { childList: true, subtree: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();

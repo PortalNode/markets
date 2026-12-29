@@ -2,7 +2,6 @@
 // يختار المستخدم قطاعًا فتظهر شركاته (السعر وتغير اليوم)، والنقر على شركة يفتح شارتها في المكان نفسه.
 // تحتها لوحة تفاصيل السهم المعروض: السعر والتغير ونطاق 52 أسبوعًا وأهم المؤشرات.
 // تعتمد على window.TA من technical-analysis.js وعلى data.json؛ إن تعذّر شيء يبقى الشارت يعمل وحده.
-// الأسعار تتحدث لحظيًا من Nasdaq عبر window.LiveQuotes (live.js) إن كان الوسيط مفعّلًا، وإلا تبقى أسعار data.json.
 (() => {
   const TA = window.TA;
   const box = document.getElementById('ta-wl');
@@ -159,7 +158,7 @@
     const d = dir(index.day);
     indexBox.innerHTML = `<button type="button" class="wl-row wl-index-row${active === index.symbol ? ' on' : ''}" data-sym="${esc(index.symbol)}" title="فتح شارت مؤشر S&amp;P 500 (المرجعي)">
       <img class="wl-logo" src="logos/${esc(index.symbol)}.svg" alt="" width="26" height="26" onerror="this.remove()">
-      <span class="wl-id"><b>S&amp;P 500</b><small>${index.estimated ? 'تقديري من حركة SPY' : 'المؤشر المرجعي'}</small></span>
+      <span class="wl-id"><b>S&amp;P 500</b><small>المؤشر المرجعي</small></span>
       <span class="wl-num wl-price">${num(index.price)}</span>
       <span class="wl-num wl-chg ${d}"><b>${signed(index.day, 2, '%')}</b><small>${signed(pointChange(index))}</small></span>
     </button>`;
@@ -208,7 +207,7 @@
         ${page ? `<a class="wl-d-link" href="${esc(page)}?symbol=${encodeURIComponent(s.symbol)}" title="نتائج ${esc(s.name)} المالية">النتائج ${ICON_LINK}</a>` : ''}
       </div>
       <div class="wl-d-price"><b class="wl-num">${num(s.price)}</b><span class="wl-num ${d}">${signed(pointChange(s))} (${signed(s.day, 2, '%')})</span></div>
-      <p class="wl-d-date">${s._live && !s._closed ? `لحظي ${esc(s._time || '')} · Nasdaq` : `إغلاق ${esc(dateText(s.priceDate || priceDate))}${s._live ? ' · Nasdaq' : ''}`}</p>
+      <p class="wl-d-date">${esc(window.MarketPrices?.label(s) || dateText(s.priceDate || priceDate))}</p>
       ${pos == null ? '' : `
       <div class="wl-range" aria-label="نطاق 52 أسبوعًا من ${num(lo)} إلى ${num(hi)}">
         <div class="wl-range-top" dir="ltr"><span class="wl-num">${num(lo)}</span><span dir="rtl">نطاق 52 أسبوعًا</span><span class="wl-num">${num(hi)}</span></div>
@@ -278,58 +277,6 @@
   };
   new MutationObserver(syncFromChart).observe(TA.chartPanel, { childList: true, subtree: true });
 
-  /* ---------- الأسعار اللحظية (Nasdaq عبر live.js) ---------- */
-  // كل أسهم القائمة الشرعية مع SPY في كل دورة: كل 5 ثوانٍ في ساعات التداول الممتدة (4:00–20:00 نيويورك) وكل دقيقة خارجها.
-  // ناسداك لا يعطي مؤشر S&P 500 نفسه، فيُقدَّر من حركة صندوق SPY على إغلاق اليوم السابق كما في الصفحة الرئيسية.
-  const LQ = window.LiveQuotes?.enabled ? window.LiveQuotes : null;
-  let baseIndex = null, liveTimer = null, liveBusy = false;
-  function applyQuotes(quotes, summary) {
-    let changed = false;
-    for (const [sym, q] of quotes) {
-      const s = bySymbol.get(sym);
-      if (!s || !(q?.price > 0)) continue;
-      s.price = q.price;
-      if (Number.isFinite(q.pct)) s.day = q.pct;
-      s.pointChange = Number.isFinite(q.change) ? q.change : undefined;
-      if (s.shares > 0) s.marketCap = q.price * s.shares / 1e9;
-      s.priceDate = LQ.dateOf(q) || s.priceDate;
-      s._live = true; s._closed = q.status === 'Closed'; s._time = String(q.time || '').replace(/^[A-Z][a-z]{2} \d{1,2}, \d{4}\s*/, '');
-      changed = true;
-    }
-    const spy = quotes.get('SPY'), spx = quotes.get('SPX');
-    // خارج الجلسة العادية يعطي live.js مؤشر S&P 500 نفسه من TradingView فلا حاجة لتقديره من SPY
-    if (index && spx?.source === 'TradingView' && (!spy || spy.source === 'TradingView') && Number.isFinite(spx.pct)) {
-      Object.assign(index, { price: spx.price, day: spx.pct, pointChange: Number.isFinite(spx.change) ? spx.change : undefined, estimated: false, priceDate: LQ.dateOf(spx) || index.priceDate });
-      changed = true;
-    } else if (index && summary && spy && Number.isFinite(spy.pct) && Number.isFinite(summary.value)) {
-      if (!baseIndex) {
-        const snapDate = summary.performanceDate, spyDate = LQ.dateOf(spy);
-        baseIndex = spyDate && snapDate && spyDate > snapDate ? summary.value : summary.value / (1 + (summary.day || 0) / 100);
-      }
-      const value = baseIndex * (1 + spy.pct / 100);
-      Object.assign(index, { price: value, day: spy.pct, pointChange: value - baseIndex, estimated: true, priceDate: LQ.dateOf(spy) || index.priceDate });
-      changed = true;
-    }
-    return changed;
-  }
-  const repaint = () => { renderIndex(); render(); renderDetail(); };
-  function startLive(data) {
-    if (!LQ) return;
-    const summary = data.marketSummary;
-    const since = Date.parse(data.priceSource?.checkedAt || '') || 0;
-    // آخر أسعار محفوظة في المتصفح تُعرض فورًا (إن كانت أحدث من لقطة data.json) حتى يصل أول رد
-    if (applyQuotes(LQ.loadCache(since), summary)) repaint();
-    const symbols = [...bySymbol.keys(), 'SPY'];
-    const tick = async () => {
-      if (liveBusy || document.hidden) return;
-      liveBusy = true;
-      try { const q = await LQ.quotes(symbols); if (q.size && applyQuotes(q, summary)) repaint(); } finally { liveBusy = false; }
-    };
-    const loop = () => { liveTimer = setTimeout(async () => { await tick(); loop(); }, LQ.isExtendedHours() ? 5000 : 60000); };
-    tick(); loop();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-  }
-
   /* ---------- البدء ---------- */
   (TA.dataReady || fetch('data.json').then(r => r.json())).then(data => {
     if (!data) throw new Error('no data');
@@ -347,7 +294,13 @@
     if (!valid(sector)) sector = bySymbol.get(active)?.sector || sectors[0]?.name;
     fillSelect(); renderIndex(); render(); renderDetail(); markActive();
     box.classList.add('ready');
-    startLive(data);
+    window.MarketPrices?.watch(() => {
+      const top = list.scrollTop;
+      for (const stock of bySymbol.values()) MarketPrices.apply(stock);
+      if (index) MarketPrices.apply(index);
+      renderIndex(); render(); renderDetail();
+      list.scrollTop = top;
+    });
   }).catch(error => {
     console.warn('Watchlist unavailable:', error);
     box.innerHTML = '<p class="cq-empty">تعذّر تحميل قائمة المراقبة.</p>';

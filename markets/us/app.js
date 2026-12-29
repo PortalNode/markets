@@ -7,7 +7,7 @@ const columns = [
   ['month6','تغير 6 أشهر','6m'],['year1','تغير سنة','1y']
 ];
 const TZ = 'America/New_York';
-const INDEX_TV = 'SP:SPX';
+
 const numberFormat = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const integerFormat = new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
 const epsFormat = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -88,7 +88,6 @@ function range52(stock){
 }
 
 const sourceLabel = {
-  'Nasdaq':'ناسداك (آخر صفقة لحظية)',
   'TradingView':'تريدينغ فيو','SP Funds':'إس بي فندز','Yahoo Finance':'Yahoo Finance'
 };
 const displayDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value||'') ? value.split('-').reverse().join('.') : /^\d{2}\.\d{2}\.\d{4}$/.test(value||'') ? value : null;
@@ -109,16 +108,12 @@ function isMarketHours(now=new Date()){
 }
 function paintPriceStatus(){
   const source=data?.priceSource||{},messages=[];
+  if(data?.chartStatus)messages.push(data.chartStatus);
   if(source.warning)messages.push(source.warning);
   if(source.unavailableSymbols>0)messages.push(`السعر غير متاح لـ ${source.unavailableSymbols} سهمًا.`);
   const checked=checkedLabel(source.checkedAt);
   messages.push(checked?`آخر فحص لنسخة الأسعار: ${checked}.`:'وقت آخر فحص لنسخة الأسعار غير متاح.');
-  if(isMarketHours() && Number.isFinite(timestamp(source.checkedAt)) && Date.now()-timestamp(source.checkedAt)>35*60*1000)messages.push('نسخة الأسعار قديمة: مضى أكثر من 35 دقيقة على آخر فحص خلال ساعات التداول المعتادة.');
-  if(globalThis.LiveQuotes?.enabled){
-    const st=LiveQuotes.status;
-    if(st.ok===false)messages.push(`تعذر الاتصال بوسيط الأسعار اللحظية (${st.error})؛ تُعرض أسعار متأخرة.`);
-    else if(data?.priceSource?.mode==='realtime')messages.push(`أسعار لحظية من Nasdaq (Last Sale: صفقات ناسداك الحية، قد تختلف قليلًا عن السعر المجمّع)؛ آخر تحديث ${new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(st.at||Date.now()))} بتوقيت نيويورك.`);
-  }
+  if(!data?.chartStatus && isMarketHours() && Number.isFinite(timestamp(source.checkedAt)) && Date.now()-timestamp(source.checkedAt)>35*60*1000)messages.push('نسخة الأسعار قديمة: مضى أكثر من 35 دقيقة على آخر فحص خلال ساعات التداول المعتادة.');
   if(priceRefreshError)messages.push(priceRefreshError);
   const node=$('price-status');if(node)node.textContent=messages.join(' ');
 }
@@ -129,9 +124,9 @@ function paintSnapshot(){
     if(node) node.textContent=date;
   }
   const mode=$('price-mode');
-  const closed=data.priceSource?.mode==='close', realtime=data.priceSource?.mode==='realtime';
+  const closed=data.priceSource?.mode==='close';
   const delay=safeNumber(data.priceSource?.delayMinutes);
-  if(mode)mode.textContent=realtime?`أسعار لحظية${statusSuffix()}`:closed?(date==='—'?'إغلاق الجلسة · آخر إغلاق متاح':'إغلاق الجلسة'):`أسعار متأخرة · غير مؤكدة رسميًا${delay!=null&&delay>0?` · تأخير المصدر ${delay} دقيقة`:''}`;
+  if(mode)mode.textContent=closed?(date==='—'?'إغلاق الجلسة · آخر إغلاق متاح':'إغلاق الجلسة'):`أسعار متأخرة · غير مؤكدة رسميًا${delay!=null&&delay>0?` · تأخير المصدر ${delay} دقيقة`:''}`;
   const source=$('price-source');
   if(source)source.textContent=providerLabel(data.priceSource?.provider);
   paintPriceStatus();
@@ -143,11 +138,10 @@ function paintShariahNote(){
   const date=displayDate(info.holdingsDate);
   node.textContent=`قائمة الشركات الشرعية مأخوذة من حيازات صندوق ${info.source} (${info.sourceName}) المتتبع لمؤشر ${info.indexName}${date?` بتاريخ ${date}`:''}؛ ${info.listedCount} شركة معروضة من ${info.holdingsCount} حيازة. تُطبَّق على المؤشر ضوابط استبعاد الأنشطة المحرمة ونسب الديون والنقد والفوائد وفق معايير مقدّم المؤشر، ويُعاد فحصها دوريًا فقد تخرج شركة أو تدخل. هذه المعلومات للاطلاع وليست فتوى؛ تحقق من توافق السهم مع مرجعك الشرعي قبل الاستثمار، وتذكّر تطهير أي أرباح موزعة وفق ضوابط جهتك.`;
 }
-const MARKET_STATUS={Open:'الجلسة مفتوحة','Pre-Market':'ما قبل الافتتاح','After-Hours':'ما بعد الإغلاق',Closed:'مغلق'};
-const statusSuffix=()=>data?.marketStatus?` · ${MARKET_STATUS[data.marketStatus]||data.marketStatus}`:'';
 function stockPriceLabel(stock){
   const date=displayDate(stock.priceDate);
-  const status=stock.priceStatus==='realtime'?'سعر لحظي (Nasdaq Last Sale)':stock.priceStatus==='close'||stock.priceStatus==='official_close'?'إغلاق الجلسة':stock.priceStatus==='unavailable'||stock.price==null?'السعر غير متاح':'سعر متأخر · غير مؤكد رسميًا';
+  if(globalThis.MarketPrices) return MarketPrices.label(stock);
+  const status=stock.priceStatus==='close'||stock.priceStatus==='official_close'?'إغلاق الجلسة':stock.priceStatus==='unavailable'||stock.price==null?'السعر غير متاح':'سعر متأخر · غير مؤكد رسميًا';
   return `${status} · ${date||'تاريخ السعر غير متاح'} · المصدر: ${providerLabel(stock.priceSource || data.priceSource?.provider)}`;
 }
 function applyFinancials(){
@@ -211,7 +205,7 @@ function paintMarketSummary(){
   const breadthBar=`<div class="breadth-bar" aria-hidden="true"><i class="breadth-up" style="flex:${breadth.up}"></i><i class="breadth-flat" style="flex:${breadth.flat}"></i><i class="breadth-down" style="flex:${breadth.down}"></i></div>`;
   $('market-stats').innerHTML=group('المؤشر المرجعي · S&P 500',cards[0]+cards[1],'index')+group('اتساع السوق',breadthBar+cards[2]+cards[4]+cards[3],'breadth')+group('القيمة المتداولة (دولار)',cards[5],'turnover')+group('أداء المؤشر',cards.slice(6).join(''),'performance');
   const checked=checkedLabel(m.updatedAt);
-  const label=mode==='realtime'?'أسعار لحظية':mode==='close'?'إغلاق الجلسة':mode==='delayed'?'بيانات متأخرة · غير مؤكدة رسميًا':'بيانات المؤشر';
+  const label=mode==='close'?'إغلاق الجلسة':mode==='delayed'?'بيانات متأخرة · غير مؤكدة رسميًا':'بيانات المؤشر';
   $('market-date').textContent=m.date||m.value!=null?`${label} · ${date||(mode==='close'?'آخر إغلاق متاح':'تاريخ غير متاح')} · ${source}${checked?` · آخر فحص ${checked}`:''} · المرجع: مؤشر S&P 500`:'بانتظار تحديث المؤشر';
 }
 function sectorChange(stocks){
@@ -290,116 +284,6 @@ function updateMode(mode){
   updateStatus(`ربحية ${updated} سهمًا (${mode==='recurring'?'مخففة':'أساسية'}، آخر 12 شهرًا)؛ ${allStocks().length-updated} سهمًا بلا ربحية متاحة. عائد التوزيع لآخر 12 شهرًا من تريدينغ فيو.`);
 }
 
-/*
- * تحديث مباشر أثناء جلسة السوق.
- *
- * data.json هو المرجع المنشور (يحدّثه GitHub Actions)، لكن الجدولة قد تتأخر.
- * لذلك يقرأ المتصفح أسعار TradingView المؤرخة بالجلسة الحالية ويضعها في الذاكرة
- * مع وسم واضح بأنها متأخرة وغير مؤكدة رسميًا. عند فشل الاتصال يبقى عرض data.json كما هو.
- */
-const fetchTimed = (input, options, milliseconds) => Promise.race([
-  fetch(input, options),
-  new Promise((_, reject) => setTimeout(() => reject(Error('انتهت مهلة الطلب')), milliseconds))
-]);
-function liveDate(){
-  return new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-}
-// أحدث جلسة (اثنين–جمعة) فُتحت (9:30 نيويورك). العطل الرسمية غير مُمثَّلة: فيها لا يوجد سعر أحدث فلا يتغير شيء.
-function latestSessionDate(now=new Date()){
-  for(let back=0;back<8;back++){
-    const day=new Date(now.getTime()-back*864e5);
-    const part=etParts(day);
-    const minutes=Number(part('hour'))*60+Number(part('minute'));
-    if(['Sat','Sun'].includes(part('weekday')) || (back===0 && minutes<9*60+30)) continue;
-    return `${part('year')}-${part('month')}-${part('day')}`;
-  }
-  return liveDate();
-}
-function snapshotNeedsLiveQuotes(snapshot){
-  return isMarketHours() || snapshot?.priceSource?.mode!=='close' || !(String(snapshot?.asOf||'')>=latestSessionDate());
-}
-function acceptsLiveDate(snapshot, observedDate){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(observedDate||'') || observedDate>liveDate()) return false;
-  const asOf=String(snapshot?.asOf||'');
-  if(isMarketHours() && observedDate===liveDate()) return true;
-  return observedDate>asOf || (observedDate===asOf && snapshot?.priceSource?.mode!=='close');
-}
-async function getTradingViewLiveQuotes(tvSymbols, accept=date=>date===liveDate()){
-  const unique=[...new Set(tvSymbols.filter(Boolean))], result=new Map();
-  const columns=['close','change','currency','time','update_mode','market_cap_basic','Value.Traded','change_abs','volume'];
-  for(let i=0;i<unique.length;i+=300){
-    const tickers=unique.slice(i,i+300);
-    try{
-      const response=await fetchTimed('https://scanner.tradingview.com/america/scan',{
-        method:'POST', mode:'cors', cache:'no-store',
-        headers:{'Content-Type':'text/plain;charset=UTF-8',Accept:'application/json'},
-        body:JSON.stringify({symbols:{tickers,query:{types:[]}},columns}),
-      }, 12000);
-      if(!response.ok) continue;
-      const payload=await response.json();
-      for(const row of payload.data||[]){
-        const tv=String(row.s||'');
-        const [price,day,currency,barTime,updateMode,marketCap,tradedValue,pointChange,volume]=row.d||[];
-        const observedDate=barTime!=null && barTime!=='' && Number.isFinite(Number(barTime))
-          ? new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Number(barTime)*1000)) : null;
-        if(!unique.includes(tv) || !(Number(price)>0) || !Number.isFinite(Number(day)) ||
-           (currency && currency!=='USD') || !accept(observedDate)) continue;
-        result.set(tv,{price:Number(price),day:Number(day),marketCap:Number(marketCap),
-          updateMode: String(updateMode||'delayed'), tradedValue:Number(tradedValue), volume:volume==null||volume===''?NaN:Number(volume), date:observedDate,
-          pointChange:pointChange==null||pointChange===''||!Number.isFinite(Number(pointChange))?null:Number(pointChange)});
-      }
-    }catch(error){ /* يبقى عرض data.json */ }
-  }
-  return result;
-}
-async function applyTradingViewLivePrices(snapshot){
-  if(!snapshotNeedsLiveQuotes(snapshot) || !snapshot?.sectors?.length) return false;
-  const stocks=snapshot.sectors.flatMap(sector=>sector.stocks);
-  const all=await getTradingViewLiveQuotes([INDEX_TV,...stocks.map(stock=>stock.tvSymbol)], observed=>acceptsLiveDate(snapshot, observed));
-  // جلسة واحدة فقط: لا نخلط أسعار يومين مختلفين.
-  const date=[...all.values()].map(quote=>quote.date).sort().at(-1);
-  const quotes=new Map([...all].filter(([,quote])=>quote.date===date));
-  const index=quotes.get(INDEX_TV);
-  let changed=0, turnover=0, turnoverStocks=0;
-  const checkedAt=new Date().toISOString(), inSession=isMarketHours() && date===liveDate();
-  for(const stock of stocks){
-    const quote=quotes.get(stock.tvSymbol);
-    if(!quote) continue;
-    stock.price=quote.price;
-    stock.day=quote.day;
-    if(Number.isFinite(quote.marketCap) && quote.marketCap>0) stock.marketCap=quote.marketCap/1e9;
-    if(Number.isFinite(quote.tradedValue) && quote.tradedValue>=0){ stock.tradedValue=quote.tradedValue; turnover+=quote.tradedValue; turnoverStocks++; }
-    if(Number.isFinite(quote.volume) && quote.volume>=0) stock.volume=Math.round(quote.volume);
-    stock.priceDate=date;
-    stock.priceCheckedAt=checkedAt;
-    stock.priceTimestamp=null;
-    stock.priceSource='TradingView';
-    stock.priceStatus='delayed';
-    stock._livePrice=true;
-    changed++;
-  }
-  if(index){
-    snapshot.marketSummary={...snapshot.marketSummary,
-      value:index.price, pointChange:index.pointChange, day:index.day, date:displayDate(date), source:'TradingView', mode:'delayed',
-      isIntraday:inSession, updatedAt:checkedAt};
-  }
-  if(turnoverStocks){
-    snapshot.marketSummary={...snapshot.marketSummary, turnover, turnoverSource:'TradingView',
-      turnoverEstimated:turnoverStocks<stocks.length, turnoverStocks, turnoverUpdatedAt:checkedAt};
-  }
-  if(changed || index){
-    snapshot.priceSource={...snapshot.priceSource, provider:'TradingView', mode:'delayed',
-      observedDate:date, checkedAt, live:true, liveSymbols:changed, liveTurnover:turnover, liveTurnoverStocks:turnoverStocks,
-      delayMinutes:inSession?15:null,
-      warning:inSession
-        ? 'أسعار TradingView المتأخرة (نحو 15 دقيقة) مؤرخة بجلسة اليوم وغير مؤكدة رسميًا كإغلاق؛ ستُستبدل بالإغلاق عند انتهاء الجلسة.'
-        : `أسعار نهاية جلسة ${displayDate(date)} من TradingView، غير مؤكدة رسميًا كإغلاق نهائي.`};
-    snapshot.priceDate=displayDate(date);
-    snapshot.asOf=date;
-    return true;
-  }
-  return false;
-}
 async function refreshPrices(){
   if(pricesRefreshRunning)return false;
   pricesRefreshRunning=true;
@@ -419,25 +303,14 @@ async function refreshPrices(){
     result._published=result.priceSource?.checkedAt;
     data=result;
     priceRefreshError='';
-    // فشل المسار المباشر لا يمنع عرض آخر لقطة موثوقة من data.json ولا يغيّرها.
-    live.baseIndex=null;
-    // أسعار لحظية محفوظة من الزيارة السابقة (إن كانت أحدث من لقطة data.json) تُعرض فورًا قبل وصول أول رد حي
-    if(LQ()&&!live.cache.size)for(const [symbol,quote]of LiveQuotes.loadCache(timestamp(data.priceSource?.checkedAt)))live.cache.set(symbol,quote);
-    // أول رسم أثناء ساعات السوق: ننتظر أول رد لحظي (حتى 4.5 ثانية) بدل عرض أسعار أمس ثم استبدالها
-    if(initial&&LQ()&&LiveQuotes.isExtendedHours()){
-      $('result-count').textContent='جار جلب الأسعار اللحظية…';
-      const first=await Promise.race([LQ().quotes([...allStocks().map(stock=>stock.symbol).sort(),'SPY']),new Promise(resolve=>setTimeout(()=>resolve(null),4500))]);
-      if(first)for(const [symbol,quote]of first)live.cache.set(symbol,quote);
-    }
-    const realtimeApplied=applyLiveCache(data);
-    // بلا أسعار لحظية مطبقة (الوسيط معطل أو لم يرد بعد): أسعار TradingView للجلسة الأخيرة بدل لقطة data.json القديمة
-    if(!realtimeApplied&&snapshotNeedsLiveQuotes(data)){
-      try{
-        const liveUpdated=await applyTradingViewLivePrices(data);
-        // خارج الجلسة غياب سعر أحدث أمر طبيعي (عطلة نهاية الأسبوع أو عطلة رسمية).
-        if(!liveUpdated && isMarketHours()) priceRefreshError='تعذر الحصول على أسعار مباشرة من TradingView؛ احتُفظ بلقطة المصدر المنشورة.';
-      }
-      catch(error){ if(isMarketHours()) priceRefreshError='تعذر تحديث السعر المباشر؛ احتُفظ بلقطة المصدر المنشورة.'; }
+    if(globalThis.MarketPrices){
+      MarketPrices.applySnapshot(data);
+      if(initial) MarketPrices.watch(()=>{
+        MarketPrices.applySnapshot(data);
+        const scrolls=[...document.querySelectorAll('.table-wrap')].map(w=>w.scrollLeft);
+        paintSnapshot();paintMarketSummary();globalThis.MarketMovers?.paint(data);applyFinancials();
+        document.querySelectorAll('.table-wrap').forEach((w,i)=>{if(scrolls[i])w.scrollLeft=scrolls[i];});
+      });
     }
     if(initial)$('empty').querySelector('h3').textContent='لا توجد نتائج مطابقة';
     paintSnapshot();paintMarketSummary();paintShariahNote();globalThis.MarketMovers?.paint(data);applyFinancials();
@@ -455,90 +328,6 @@ async function refreshPrices(){
 }
 
 
-/*
- * أسعار لحظية (Nasdaq Last Sale عبر وسيط Cloudflare Worker — انظر worker/README.md).
- * تُجلب كل الأسهم كل 3 ثوانٍ (دفعات من 100 رمز إلى الوسيط، وهو يجلبها من ناسداك 20 رمزًا في الطلب).
- * عند تعطل الوسيط يبقى العرض على data.json وأسعار TradingView المتأخرة كما كان.
- */
-const live={cache:new Map(),cursor:0,running:false,timer:null,baseIndex:null};
-const LQ=()=>globalThis.LiveQuotes?.enabled?globalThis.LiveQuotes:null;
-function applyLiveCache(snapshot){
-  if(!snapshot?.sectors||!live.cache.size)return false;
-  let changed=0,turnover=0,turnoverStocks=0,date=null,nasdaq=0,delayed=0;
-  const stocks=snapshot.sectors.flatMap(sector=>sector.stocks);
-  for(const stock of stocks){
-    const quote=live.cache.get(stock.symbol);
-    if(!quote)continue;
-    stock.price=quote.price;
-    if(Number.isFinite(quote.pct))stock.day=quote.pct;
-    if(Number.isFinite(stock.shares)&&stock.shares>0)stock.marketCap=quote.price*stock.shares/1e9;
-    if(Number.isFinite(quote.volume)&&quote.volume>0){stock.volume=Math.round(quote.volume);stock.tradedValue=quote.volume*quote.price;}
-    date=LiveQuotes.dateOf(quote)||date;
-    stock.priceDate=LiveQuotes.dateOf(quote)||stock.priceDate;
-    stock.priceCheckedAt=new Date().toISOString();
-    stock.priceSource=quote.source||'Nasdaq';
-    stock.priceStatus=quote.status==='Closed'?'close':quote.status==='Delayed'?'delayed':'realtime';
-    if(quote.source==='TradingView'){if(quote.status==='Delayed')delayed++;}else nasdaq++;
-    stock._livePrice=true;
-    changed++;
-  }
-  for(const stock of stocks){if(stock.tradedValue>0){turnover+=stock.tradedValue;turnoverStocks++;}}
-  if(!changed)return false;
-  // ناسداك يُقبل في الجلسة العادية فقط؛ ما عداه إغلاق (أو سعر متأخر) من TradingView
-  const provider=nasdaq?'Nasdaq':'TradingView',status=nasdaq?'Open':delayed?'Delayed':'Closed';
-  const mode=status==='Closed'?'close':status==='Delayed'?'delayed':'realtime',checkedAt=new Date().toISOString();
-  snapshot.marketStatus=status;
-  snapshot.priceSource={...snapshot.priceSource,provider,mode,observedDate:date||snapshot.priceSource?.observedDate,checkedAt,delayMinutes:mode==='delayed'?15:null,live:true,liveSymbols:changed,warning:null,
-    ...(mode==='close'&&date?{officialDate:date}:{})};
-  if(date){snapshot.priceDate=displayDate(date);snapshot.asOf=date;}
-  const spy=live.cache.get('SPY'),spx=live.cache.get('SPX');
-  // خارج الجلسة العادية: مؤشر S&P 500 نفسه من TradingView (إغلاقه وتغيره الرسمي) بدل تقديره من SPY
-  if(spx?.source==='TradingView'&&(!spy||spy.source==='TradingView')&&Number.isFinite(spx.pct)){
-    const spxDate=LiveQuotes.dateOf(spx);
-    snapshot.marketSummary={...snapshot.marketSummary,value:spx.price,pointChange:Number.isFinite(spx.change)?spx.change:spx.price-spx.price/(1+spx.pct/100),day:spx.pct,
-      date:displayDate(spxDate)||snapshot.marketSummary?.date,source:'TradingView',mode:spx.status==='Closed'?'close':'delayed',isIntraday:spx.status!=='Closed',updatedAt:checkedAt,indexEstimated:false};
-  }else if(spy&&Number.isFinite(spy.pct)){
-    // ناسداك لا يعطي مؤشر S&P 500 نفسه: نقدّره من حركة صندوق SPY على إغلاق اليوم السابق.
-    const m=snapshot.marketSummary||{};
-    if(!live.baseIndex&&Number.isFinite(m.value)){
-      const snapDate=m.performanceDate||snapshot.asOf,spyDate=LiveQuotes.dateOf(spy);
-      live.baseIndex=spyDate&&snapDate&&spyDate>snapDate?m.value:m.value/(1+(m.day||0)/100);
-    }
-    if(live.baseIndex){
-      const value=live.baseIndex*(1+spy.pct/100);
-      snapshot.marketSummary={...m,value,pointChange:value-live.baseIndex,day:spy.pct,date:displayDate(date)||m.date,source:'Nasdaq',mode,isIntraday:mode==='realtime',updatedAt:checkedAt,indexEstimated:true};
-    }
-  }
-  snapshot.marketSummary={...snapshot.marketSummary,turnover,turnoverSource:provider,turnoverEstimated:true,turnoverStocks,turnoverUpdatedAt:checkedAt};
-  return true;
-}
-function paintLive(){
-  paintSnapshot();paintMarketSummary();globalThis.MarketMovers?.paint(data);
-  const scrolls=[...document.querySelectorAll('.table-wrap')].map(wrap=>wrap.scrollLeft);
-  applyFinancials();
-  document.querySelectorAll('.table-wrap').forEach((wrap,i)=>{if(scrolls[i])wrap.scrollLeft=scrolls[i];});
-}
-async function liveTick(){
-  const lq=LQ();
-  if(!lq||!data||live.running||document.hidden)return;
-  live.running=true;
-  try{
-    // كل الأسهم في كل دورة: الوسيط يجلبها بدفعات من 20 سهمًا في طلب واحد لدى ناسداك
-    const symbols=allStocks().map(stock=>stock.symbol).sort();
-    const quotes=await lq.quotes([...symbols,'SPY']);
-    for(const [symbol,quote]of quotes)live.cache.set(symbol,quote);
-    if(quotes.size>20&&Date.now()-(live.saved||0)>5000){live.saved=Date.now();lq.saveCache(live.cache);}
-    if(quotes.size&&applyLiveCache(data))paintLive();else paintPriceStatus();
-  }finally{live.running=false;}
-}
-function scheduleLive(){
-  clearTimeout(live.timer);
-  const lq=LQ();
-  if(!lq)return;
-  live.timer=setTimeout(async()=>{await liveTick();scheduleLive();},lq.isExtendedHours()?3000:60000);
-}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&LQ()){liveTick().then(scheduleLive);}});
-
 document.addEventListener('click',event=>{
   const favButton=event.target.closest('[data-fav]');
   if(favButton){event.preventDefault();toggleFavorite(favButton.dataset.fav);return;}
@@ -555,6 +344,6 @@ $('search').addEventListener('input',event=>{query=normalized(event.target.value
 $('clear').addEventListener('click',()=>{$('search').value='';query='';render();$('search').focus();});
 $('recurring-mode').addEventListener('click',()=>updateMode('recurring'));
 $('reported-mode').addEventListener('click',()=>updateMode('reported'));
-refreshPrices().then(()=>{if(LQ()){liveTick().then(scheduleLive);}});
+refreshPrices();
 setInterval(refreshPrices,60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPrices();});

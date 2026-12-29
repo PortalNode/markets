@@ -205,7 +205,7 @@
         ${page ? `<a class="wl-d-link" href="${esc(page)}?symbol=${encodeURIComponent(s.symbol)}" title="نتائج ${esc(s.name)} المالية">النتائج ${ICON_LINK}</a>` : ''}
       </div>
       <div class="wl-d-price"><b class="wl-num">${num(s.price)}</b><span class="wl-num ${d}">${signed(pointChange(s))} (${signed(s.day, 2, '%')})</span></div>
-      <p class="wl-d-date">إغلاق ${esc(dateText(s.priceDate || priceDate))}</p>
+      <p class="wl-d-date">${esc(window.MarketPrices?.label(s) || dateText(s.priceDate || priceDate))}</p>
       ${pos == null ? '' : `
       <div class="wl-range" aria-label="نطاق 52 أسبوعًا من ${num(lo)} إلى ${num(hi)}">
         <div class="wl-range-top" dir="ltr"><span class="wl-num">${num(lo)}</span><span dir="rtl">نطاق 52 أسبوعًا</span><span class="wl-num">${num(hi)}</span></div>
@@ -290,6 +290,13 @@
     if (!valid(sector)) sector = bySymbol.get(active)?.sector || sectors[0]?.name;
     fillSelect(); renderIndex(); render(); renderDetail(); markActive();
     box.classList.add('ready');
+    window.MarketPrices?.watch(() => {
+      const top = list.scrollTop;
+      for (const stock of bySymbol.values()) MarketPrices.apply(stock);
+      if (index) MarketPrices.apply(index);
+      renderIndex(); render(); renderDetail();
+      list.scrollTop = top;
+    });
   }).catch(error => {
     console.warn('Watchlist unavailable:', error);
     box.innerHTML = '<p class="cq-empty">تعذّر تحميل قائمة المراقبة.</p>';

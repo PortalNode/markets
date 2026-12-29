@@ -1,5 +1,5 @@
 // صفحة «المحفظة»: ملخص + منحنى القيمة مقابل مؤشر S&P 500 + المراكز + الأداء اليومي + سجل الصفقات.
-// الأداء اليومي يُعاد حسابه من الصفقات وشموع الإغلاق (ohlc/)، فلا يضيع يوم لم تفتح فيه الموقع؛ آخر نقطة لحظية إن توفر الوسيط.
+// الأداء اليومي يُعاد حسابه من الصفقات وشموع الإغلاق (ohlc/)، فلا يضيع يوم لم تفتح فيه الموقع؛ آخر نقطة متأخرة إن توفر الوسيط.
 (() => {
   const P = window.Portfolio;
   const root = document.getElementById('pf-root');
@@ -53,6 +53,7 @@
   }
   function todayDate() {
     const lq = window.LiveQuotes;
+    if (S.quotes.has('SPX')) return S.quotes.get('SPX').date;
     for (const q of S.quotes.values()) { const d = lq?.dateOf?.(q); if (d) return d; }
     return S.snap?.asOf || P.etDate();
   }
@@ -95,11 +96,8 @@
     if (first && (!days.length || today > lastCandle)) days.push(today);
     const exact = (ser, d) => { if (!ser) return null; const i = ser.d.indexOf(d); return i < 0 ? null : ser.c[i]; };
     const baseBench = first ? closeBefore(bench, first) : null;
-    const spy = S.quotes.get('SPY');
-    const prevSession = days.length > 1 ? days.at(-2) : (lastCandle < today ? lastCandle : null);
-    // مؤشر اليوم: إغلاق الجلسة السابقة × حركة SPY اللحظية، ولا يُحسب إن لم يتوفر إغلاق المؤشر لتلك الجلسة
-    const prevBenchClose = prevSession ? exact(bench, prevSession) : null;
-    const benchToday = baseBench && prevBenchClose && spy?.pct != null ? prevBenchClose * (1 + spy.pct / 100) : null;
+    const spx = S.quotes.get('SPX');
+    const benchToday = spx?.date === today ? spx.price : null;
 
     const points = [{ date: first || state.startDate, label: 'البداية', equity: state.startCash, bench: state.startCash, start: true }];
     if (!first) points.push({ date: today, label: today, equity: state.startCash, bench: state.startCash, today: true });
@@ -166,13 +164,13 @@
     const rowsDays = [...c.rows].reverse(), shownDays = S.showAllDays ? rowsDays : rowsDays.slice(0, 15);
     const trades = [...c.state.trades].reverse();
     const winRate = c.now.sells ? `${f0.format(c.now.wins / c.now.sells * 100)}%` : '—';
-    const live = window.LiveQuotes?.enabled && window.LiveQuotes.isExtendedHours();
+    const live = S.quotes.get('SPX')?.status === 'Delayed';
     const stockShare = c.equityNow ? c.valueNow / c.equityNow * 100 : 0;
     const rel = c.benchPct == null ? null : c.totalPct - c.benchPct;
     root.innerHTML = `
       <section class="pf-hero">
         <div class="pf-hero-main">
-          <div class="pf-title"><h2>المحفظة الافتراضية</h2><p>رصيد ابتدائي ${money(c.state.startCash)} منذ ${esc(c.state.startDate)} · تداول افتراضي بآخر سعر ${live ? '<span class="pf-up">● لحظي</span>' : '(آخر سعر متاح)'} · بلا عمولات</p></div>
+          <div class="pf-title"><h2>المحفظة الافتراضية</h2><p>رصيد ابتدائي ${money(c.state.startCash)} منذ ${esc(c.state.startDate)} · تداول افتراضي بآخر سعر ${live ? '<span class="pf-up">● متأخر</span>' : '(آخر سعر متاح)'} · بلا عمولات</p></div>
           <div class="pf-hero-value">
             <span class="pf-hero-label">القيمة الإجمالية</span>
             <b><bdi>${money(c.equityNow)}</bdi></b>
@@ -216,7 +214,7 @@
     if (!c.holdings.length) return '<p class="pf-empty-state">لا توجد مراكز مفتوحة.</p>';
     const rows = [...c.holdings].sort((a, b) => b.shares * (b.price ?? b.avg) - a.shares * (a.price ?? a.avg)).map(p => {
       const px = p.price ?? p.avg, val = px * p.shares, pl = val - p.cost, plp = p.cost ? pl / p.cost * 100 : 0, w = c.equityNow ? val / c.equityNow * 100 : 0;
-      return `<tr><td>${sym(p)}</td><td class="pf-n">${f4.format(p.shares)}</td><td class="pf-n">${f2.format(p.avg)}</td><td class="pf-n">${p.price == null ? '—' : f2.format(p.price)}${p.live ? ' <span class="pf-up" title="سعر لحظي">●</span>' : ''}</td><td class="pf-n">${chip(pct(p.pct), p.pct)}</td><td class="pf-n"><b>${money(val)}</b></td><td class="pf-n">${chip(signed(pl), pl)}<small class="pf-sub ${cls(pl)}">${pct(plp)}</small></td><td class="pf-n"><span class="pf-w"><i style="width:${f2.format(Math.min(100, w))}%"></i></span><small class="pf-sub">${f2.format(w)}%</small></td><td class="pf-act"><button class="pf-mini buy" data-pf-trade="buy" data-pf-symbol="${esc(p.symbol)}">شراء</button><button class="pf-mini sell" data-pf-trade="sell" data-pf-symbol="${esc(p.symbol)}">بيع</button></td></tr>`;
+      return `<tr><td>${sym(p)}</td><td class="pf-n">${f4.format(p.shares)}</td><td class="pf-n">${f2.format(p.avg)}</td><td class="pf-n">${p.price == null ? '—' : f2.format(p.price)}${p.live ? ' <span class="pf-up" title="سعر متأخر">●</span>' : ''}</td><td class="pf-n">${chip(pct(p.pct), p.pct)}</td><td class="pf-n"><b>${money(val)}</b></td><td class="pf-n">${chip(signed(pl), pl)}<small class="pf-sub ${cls(pl)}">${pct(plp)}</small></td><td class="pf-n"><span class="pf-w"><i style="width:${f2.format(Math.min(100, w))}%"></i></span><small class="pf-sub">${f2.format(w)}%</small></td><td class="pf-act"><button class="pf-mini buy" data-pf-trade="buy" data-pf-symbol="${esc(p.symbol)}">شراء</button><button class="pf-mini sell" data-pf-trade="sell" data-pf-symbol="${esc(p.symbol)}">بيع</button></td></tr>`;
     }).join('');
     return `<div class="pf-table-wrap"><table class="pf-table"><thead><tr><th>السهم</th><th class="pf-n">الكمية</th><th class="pf-n">متوسط التكلفة</th><th class="pf-n">آخر سعر</th><th class="pf-n">تغير اليوم</th><th class="pf-n">القيمة</th><th class="pf-n">الربح/الخسارة</th><th class="pf-n">الوزن</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
@@ -284,7 +282,7 @@
       if (!S.snap) S.snap = await P.snapshot();
       const held = [...new Set(P.load().trades.map(t => t.symbol))];
       const lq = window.LiveQuotes;
-      if (lq?.enabled && !document.hidden) for (const [k, v] of await lq.quotes([...held, 'SPY'])) S.quotes.set(k, v);
+      if (lq?.enabled && !document.hidden) for (const [k, v] of await lq.quotes([...held, 'SPX'])) S.quotes.set(k, v);
       render(await compute());
       S.ready = true;
     } catch (error) { root.innerHTML = `<p class="financial-status">تعذر تحميل المحفظة: ${esc(error.message || error)}</p>`; }
@@ -293,7 +291,7 @@
   function schedule() {
     clearTimeout(timer);
     const lq = window.LiveQuotes;
-    timer = setTimeout(async () => { if (!document.hidden && !S.picking && !document.querySelector('.pf-overlay')) await refresh(); schedule(); }, lq?.enabled && lq.isExtendedHours() ? 3000 : 60000);
+    timer = setTimeout(async () => { if (!document.hidden && !S.picking && !document.querySelector('.pf-overlay')) await refresh(); schedule(); }, lq?.enabled && lq.isExtendedHours() ? 15000 : 60000);
   }
   window.addEventListener('portfolio:change', () => refresh());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
