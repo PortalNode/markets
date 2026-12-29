@@ -1,0 +1,65 @@
+/* Keep the shared market control in the existing position of the site heading. */
+html body .site-bar .site-name { gap: 9px; }
+.site-bar .market-options {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--pf-line);
+  border-radius: 13px;
+  background: var(--e7-tile);
+}
+html body .site-name .market-options a {
+  display:block;
+  padding: 7px 12px;
+  border-radius: 9px;
+  color: var(--pf-muted);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.55;
+  text-decoration: none;
+}
+html body .site-name .market-options a:hover { background: var(--e7-tile-hover); color: var(--pf-ink); }
+html body .site-name .market-options a[aria-current] {
+  color: var(--e7-on-gold);
+  background: var(--pf-gold);
+}
+.site-name .market-options a:focus-visible { outline: 2px solid var(--pf-ink); outline-offset: 2px; }
+@media (max-width: 1480px) {
+  .market-word { display: none; }
+}
+@media (min-width: 761px) and (max-width: 1280px) {
+  html body .site-bar .site-nav { order: 7; margin: 0; flex: 1 0 100%; justify-content:center; }
+  html body .site-bar .theme-switch { margin-inline-start:auto; }
+}
+@media (max-width: 760px) {
+  html body .site-bar { row-gap: 6px; padding: 9px 10px; }
+  html body .site-bar .site-name { flex: 0 0 auto; }
+  html body .site-name .market-options a { font-size: 13px; padding: 8px 11px; }
+  html body .site-bar .theme-switch { margin-inline-start: auto; }
+  html body .site-bar .site-nav { min-width: 0; }
+}
+@media (max-width: 470px) {
+  html body .site-bar .site-name::before,html body .site-bar .site-name::after { display: none; }
+  html body .site-name .market-options a { padding-inline: 9px; }
+}
+@media (max-width: 374px) {
+  .market-qualifier { display: none; }
+  html body .site-bar .theme-switch button { padding-inline: 7px; }
+}
+@media (min-width:761px) {
+  html body .site-bar:has(.sector-switch) .site-nav {
+    order: 7; margin: 0; flex: 1 0 100%; justify-content: center;
+    padding-top: 6px; border-top: 1px solid var(--pf-line);
+  }
+  html body .site-bar:has(.sector-switch) .theme-switch { margin-inline-start: auto; }
+}
+@media (max-width:420px) {
+  html body .site-bar .theme-switch button { font-size:0; padding-inline:10px; }
+  html body .site-bar { column-gap:6px; }
+}
+@media (max-width: 480px) {
+  body.banks-page .bank-chart-control, body.banks-page #bank-chart-metric {
+    min-width: 0; max-width: 100%; width: 100%; text-overflow: ellipsis;
+  }
+}

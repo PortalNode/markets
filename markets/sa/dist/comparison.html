@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11161d"><title>مقارنة الشركات | السوق السعودي</title>
+  <script src="theme.js?v=comparison-v4"></script>
+  <link rel="stylesheet" href="styles.css?v=comparison-v4"><link rel="stylesheet" href="banks.css?v=comparison-v4"><link rel="stylesheet" href="theme.css?v=comparison-v4">
+  <link rel="stylesheet" href="layout.css?v=logos-20261116">
+  <link rel="stylesheet" href="comparison-page.css?v=comparison-v7-export-c-multi-vs2">
+  <link rel="stylesheet" href="mobile.css?v=mobile-20261119g">
+  <link rel="icon" href="favicon.ico?v=20261120-favicon2" sizes="any" type="image/x-icon">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png?v=20261120-favicon2">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png?v=20261120-favicon2">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261120-favicon2">
+  <link rel="manifest" href="site.webmanifest?v=20261120-favicon2">
+  <link rel="stylesheet" href="el7-theme.css?v=20261123d">
+  <link rel="stylesheet" href="company-nav.css?v=jump1">
+</head>
+<body class="banks-page comparison-page cx-page"><main class="main-content">
+  <header class="site-bar">
+    <h1 class="site-name"><a href="index.html">السوق السعودي</a></h1>
+    <div class="hero-date">مقارنة النتائج المالية بين الشركات</div>
+    <nav class="site-nav" aria-label="صفحات الموقع"><a href="index.html">الرئيسية</a><a href="banks.html" data-results-link>البيانات المالية</a><a href="comparison.html" aria-current="page">مقارنة النتائج المالية</a><a href="technical-analysis.html">التحليل الفني</a><a href="ai-analyst.html">المحلل الذكي</a><a href="portfolio.html">المحفظة</a></nav>
+    <div class="theme-switch" role="group" aria-label="اختيار مظهر الموقع"><span class="theme-switch-label">المظهر</span><button type="button" data-theme-option="light" aria-pressed="false">فاتح</button><button type="button" data-theme-option="dark" aria-pressed="true">داكن</button></div>
+  </header>
+
+  <div class="cx-title">
+    <div><h2>مقارنة الشركات</h2><p id="cx-summary" role="status" aria-live="polite"></p></div>
+    <div class="cx-title-actions"><button type="button" id="cx-save-img" class="cx-ghost" title="حفظ المقارنة كصورة بدقة 4K بمقاس شاشة الآيفون">حفظ كصورة</button>
+    <button type="button" id="cx-share" class="cx-ghost" title="نسخ رابط هذه المقارنة">نسخ رابط المقارنة</button></div>
+  </div>
+
+  <!-- ===== شريط الاختيار ===== -->
+  <section class="cx-controls" aria-label="خيارات المقارنة">
+    <div class="cx-row">
+      <label class="cx-label" for="sector-select">القطاع</label>
+      <div class="cx-field"><div class="cx-select"><select id="sector-select"></select></div></div>
+    </div>
+    <div class="cx-row">
+      <span class="cx-label">الفترة</span>
+      <div class="cx-field">
+        <div class="cx-inline">
+          <div id="period-seg" class="cx-seg" role="group" aria-label="نوع الفترة"></div>
+          <div id="quarter-seg" class="cx-seg" role="group" aria-label="الربع" hidden></div>
+        </div>
+        <p id="period-note" class="cx-note"></p>
+      </div>
+    </div>
+    <div class="cx-row">
+      <span class="cx-label">البند</span>
+      <div class="cx-field">
+        <div class="cx-inline">
+          <div id="metric-groups" class="cx-seg" role="group" aria-label="مجموعة البنود"></div>
+          <button type="button" id="metric-multi" class="cx-toggle" aria-pressed="false" title="قارن شركتين في أكثر من بند (حتى 8) من أي مجموعة لفترة واحدة، مثل الإيرادات وصافي الربح ومكرر الأرباح وعائد التوزيع"><i aria-hidden="true"></i>اختيار عدة بنود</button>
+        </div>
+        <div id="metric-chips" class="cx-chips" role="group" aria-label="البند المراد مقارنته"></div>
+        <div id="metric-picked" class="cx-picked" aria-label="البنود المختارة" hidden></div>
+      </div>
+    </div>
+    <div class="cx-row">
+      <span class="cx-label" id="years-label">السنوات</span>
+      <div class="cx-field cx-inline">
+        <div id="year-chips" class="cx-chips" role="group" aria-label="السنوات"></div>
+        <div id="year-quick" class="cx-quick"></div>
+      </div>
+    </div>
+    <div class="cx-row">
+      <span class="cx-label">الشركات <small id="selection-count"></small></span>
+      <div class="cx-field">
+        <div class="cx-inline cx-company-tools">
+          <input id="company-search" class="cx-search" type="search" placeholder="ابحث بالاسم أو الرمز" aria-label="بحث عن شركة">
+          <div class="cx-quick"><button type="button" data-pick="top5">أعلى 5 في البند</button><button type="button" data-pick="bottom5">أدنى 5</button><button type="button" data-pick="reset">إعادة ضبط</button></div>
+        </div>
+        <div id="company-chips" class="cx-chips cx-companies" role="group" aria-label="الشركات"></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="cx-empty" class="cx-empty" hidden></div>
+
+  <div id="cx-results">
+    <!-- ===== أرقام سريعة ===== -->
+    <dl id="cx-figures" class="key-figures cx-figures"></dl>
+
+    <!-- ===== الرسم + الترتيب ===== -->
+    <div class="cx-grid">
+      <section class="cx-card" aria-labelledby="chart-title">
+        <header class="cx-card-head">
+          <div><h3 id="chart-title"></h3><span id="chart-sub" class="cx-sub"></span></div>
+          <div class="col-switch" id="chart-view" role="group" aria-label="نوع الرسم"><button type="button" data-view="bars" aria-pressed="true">أعمدة</button><button type="button" data-view="lines" aria-pressed="false">اتجاه</button></div>
+        </header>
+        <div id="chart-legend" class="cx-legend"></div>
+        <div id="chart" class="cx-chart"></div>
+      </section>
+      <section class="cx-card" aria-labelledby="rank-title">
+        <header class="cx-card-head"><div><h3 id="rank-title"></h3><span id="rank-sub" class="cx-sub"></span></div></header>
+        <ol id="rank-list" class="cx-rank"></ol>
+      </section>
+    </div>
+
+    <!-- ===== عدة بنود: مواجهة بين شركتين في فترة واحدة ===== -->
+    <section id="cx-multi" class="cx-multi" aria-label="مواجهة بين شركتين في عدة بنود" hidden>
+      <div id="versus" class="cx-card cx-vs"></div>
+    </section>
+
+    <!-- ===== الجدول ===== -->
+    <section class="cx-card cx-table-card" aria-labelledby="table-title">
+      <header class="cx-card-head"><div><h3 id="table-title">الجدول التفصيلي</h3><span id="table-sub" class="cx-sub"></span></div></header>
+      <div class="cx-table-wrap" tabindex="0"><table id="cx-table" class="cx-table"></table></div>
+    </section>
+  </div>
+
+  <details class="read-guide cx-guide"><summary>طريقة القراءة</summary>
+    <p>القيم من ملفات النتائج السنوية والربعية داخل المشروع، وبنود كل قطاع كما في ملفاته. «ربع محدد» يقارن الربع نفسه عبر السنوات، و«أرباع متتالية» يعرض الأرباع بترتيبها الزمني، و«6 أشهر» و«9 أشهر» مجموع الأرباع المستقلة من بداية السنة، والهوامش تُحسب من هذه المجاميع. لكل شركة لون ثابت ما دامت مختارة. تظهر «—» للقيم غير المتاحة، والقيم السالبة بالأحمر. عمود «التغير» يقارن أول فترة مختارة بآخر فترة مختارة، ويُعرض بالنقاط المئوية للبنود النسبية. «اختيار عدة بنود» يقارن شركتين فقط في فترة واحدة (سنة، أو ربع محدد، أو 6 أو 9 أشهر لسنة معينة): الأولى يمينًا والثانية يسارًا، والبنود في الوسط، وأرقام الشركتين بلون واحد. بنود «التقييم الحالي» (مكرر الأرباح، القيمة الدفترية، مكرر القيمة الدفترية، عائد التوزيع، القيمة السوقية) من الصفحة الرئيسية: قيمة واحدة حالية لكل شركة من آخر سعر وآخر أربعة أرباع، والشركة الخاسرة بلا مكرر.</p>
+  </details>
+  <div id="cx-tip" class="cx-tip" hidden></div>
+</main>
+<script type="module" src="comparison-page.js?v=comparison-v8-export-j-multi-vs4"></script>
+  <script src="layout.js?v=statements-20261125-jump1" defer></script>
+  <script src="e7-bars.js?v=20261123" defer></script>
+  <script src="company-nav.js?v=jump1" defer></script>
+</body></html>

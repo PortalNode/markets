@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>أسواق الأسهم</title>
+  <meta name="theme-color" content="#151b22">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="icon" href="sa/favicon.ico">
+  <style>body{background:#151b22;color:white;font:18px system-ui;text-align:center;padding:15vh 1rem}a{color:#fbbf24;margin:1em;display:inline-block}</style>
+  <script>
+    let market = 'sa';
+    try { if (localStorage.getItem('portalnode-markets-last') === 'us') market = 'us'; } catch {}
+    location.replace(market + '/index.html');
+  </script>
+</head>
+<body><h1>أسواق الأسهم</h1><a href="sa/index.html">السوق السعودي</a><a href="us/index.html">السوق الأمريكي الشرعي</a></body>
+</html>
