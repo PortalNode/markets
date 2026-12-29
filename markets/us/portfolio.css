@@ -107,3 +107,12 @@
 .pf-toast{position:fixed;z-index:1100;bottom:20px;inset-inline:16px;margin:0 auto;width:fit-content;max-width:min(520px,calc(100vw - 32px));padding:11px 16px;border-radius:8px;background:var(--green);color:#fff;font-size:13.5px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.4);direction:rtl}
 .pf-cancel-btn{padding:2px 10px;border:1px solid var(--line);border-radius:4px;background:transparent;color:var(--red);font:inherit;font-size:12px;cursor:pointer}
 .pf-cancel-btn:hover{border-color:var(--red)}
+
+.cc-trade{display:inline-flex;align-items:center;gap:6px}
+.cc-trade-btn{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px;border:1px solid transparent;border-radius:10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.cc-trade-btn.buy{color:var(--cq-up);background:color-mix(in srgb,var(--cq-up) 14%,transparent);border-color:color-mix(in srgb,var(--cq-up) 40%,transparent)}
+.cc-trade-btn.sell{color:var(--cq-down);background:color-mix(in srgb,var(--cq-down) 14%,transparent);border-color:color-mix(in srgb,var(--cq-down) 40%,transparent)}
+.cc-trade-btn:hover{filter:brightness(1.2)}
+.cc-trade-held{font-size:11px;color:var(--pf-muted);white-space:nowrap}
+@media (max-width:760px){.cc-trade-btn{min-height:36px;padding:6px 14px}.cc-trade-held{display:none}}
+.cc-trade[hidden]{display:none}

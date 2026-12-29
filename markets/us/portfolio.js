@@ -262,7 +262,7 @@
     const root = document.createElement('div');
     root.className = 'pf-overlay';
     root.innerHTML = '<div class="pf-dialog" role="dialog" aria-modal="true" aria-labelledby="pf-title"></div>';
-    document.body.appendChild(root);
+    (document.fullscreenElement || document.body).appendChild(root);
     dialog = root;
     const box = root.firstElementChild;
     let timer = null;

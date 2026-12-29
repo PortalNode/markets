@@ -1,8 +1,4 @@
-// شارت السهم المتقدم: خطي أو شموع، يومي أو أسبوعي أو شهري، مع أدوات التحليل الفني الأساسية:
-// المتوسطات المتحركة، بولنجر، RSI، MACD، الحجم، وأدوات رسم (خط أفقي وخط اتجاه) تُحفظ لكل سهم في هذا المتصفح.
-// يرسمه Lightweight Charts (مكتبة TradingView مفتوحة المصدر ومجانية، رخصة Apache-2.0).
-// البيانات من ohlc/<الرمز>.json: شموع يومية لخمس سنوات، والأسبوعية والشهرية تُبنى منها هنا
-// (أسبوع تداول = الاثنين إلى الجمعة) فتطابق شموع TradingView الأسبوعية والشهرية.
+// الشارت المتقدم يجمع الشموع المعتمدة مع جلسة مؤقتة في الذاكرة فقط.
 (() => {
   // Migrate old settings on first use without changing the original keys.
   // A drawing is read only for the symbol of a chart loaded by this market.
@@ -16,15 +12,17 @@
     }
     return legacy;
   }
-  const LIB = 'vendor/lightweight-charts-5.2.1.js'; // نسخة محفوظة داخل الموقع (الرخصة في vendor/lightweight-charts-LICENSE.txt)
+  const LIB = 'vendor/lightweight-charts-5.4.0.js'; // نسخة محفوظة داخل الموقع (الرخصة في vendor/lightweight-charts-LICENSE.txt)
   const f2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const big = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
   const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
   const longDate = iso => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
-  const dot = iso => iso.split('-').reverse().join('.');
+  const feed = window.ChartFeed;
+  const dot = iso => typeof iso === 'number' ? dot(feed.day(iso)) + ' ' + feed.hm(iso) : iso.split('-').reverse().join('.');
   // تاريخ مؤشر الشارت بأسلوب TradingView: «الاثنين 16 نوفمبر '26»، والشهري «نوفمبر '26»
   const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const crosshairDate = (time, interval) => {
+    if (typeof time === 'number' && feed?.steps[interval]) return dot(time);
     const d = typeof time === 'string' ? new Date(time + 'T00:00:00Z')
       : typeof time === 'number' ? new Date(time * 1000)
       : new Date(Date.UTC(time.year, time.month - 1, time.day));
@@ -38,9 +36,15 @@
     candles: '<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4.5v4M9 19.5v4M19 6v4M19 18v4"/><rect x="6.5" y="8.5" width="5" height="11" rx=".8"/><rect x="16.5" y="10" width="5" height="8" rx=".8"/></svg>',
     line: '<svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l6.5-6.5 4.5 3.5L24 7.5"/></svg>'
   };
-  const INTERVALS = [['d', 'يوم'], ['w', 'أسبوع'], ['m', 'شهر']];
+  const BASIC = [['d', 'يوم'], ['w', 'أسبوع'], ['m', 'شهر']];
+  const SHORT = [['1m','دقيقة'],['5m','\u2067\u20665\u2069 دقائق\u2069'],['15m','\u2067\u206615\u2069 دقيقة\u2069'],['1h','ساعة'],['4h','\u2067\u20664\u2069 ساعات\u2069']];
+  const LONG = [['q','ربع سنوي'],['half','نصف سنوي'],['y','سنوي']];
+  const INTERVALS = [...BASIC,...SHORT,...LONG];
+  const MONTH_SPAN = {m:1,q:3,half:6,y:12};
+  const MINUTE_RANGES = [['focus','مقرّب',null],['day','يوم',1],['5d','٥ أيام',5],['all','الكل',null]];
+  const SHORT_RANGES = [['day','يوم',1],['5d','٥ أيام',5],['all','الكل',null]];
   const RANGES = [['3m', '3 أشهر', 3], ['6m', '6 أشهر', 6], ['1y', 'سنة', 12], ['3y', '3 سنوات', 36], ['5y', '5 سنوات', 60], ['all', 'الكل', null]];
-  const DEFAULT_RANGE = { d: '1y', w: '3y', m: '5y' };
+  const DEFAULT_RANGE = { d: '1y', w: '3y', m: '5y', q:'all', half:'all', y:'all', '1m':'focus', '5m':'5d', '15m':'5d', '1h':'all', '4h':'all' };
   // المؤشرات: على الشارت نفسه (overlay) أو في لوحة تحته (pane)
   const INDICATORS = [
     { id: 'sma20', label: 'متوسط 20', title: 'متوسط متحرك بسيط 20', kind: 'overlay', color: '#3987e5' },
@@ -85,7 +89,7 @@
     const out = structuredClone(def);
     if (!saved || typeof saved !== 'object') return out;
     for (const k of ['hidden', 'scaleLabels', 'statusValues', 'statusInputs']) if (typeof saved[k] === 'boolean') out[k] = saved[k];
-    for (const k of ['d', 'w', 'm']) if (typeof saved.vis?.[k] === 'boolean') out.vis[k] = saved.vis[k];
+    for (const [k] of INTERVALS) if (typeof saved.vis?.[k] === 'boolean') out.vis[k] = saved.vis[k];
     if (saved.precision === null || PRECISIONS.includes(saved.precision)) out.precision = saved.precision ?? null;
     for (const k of Object.keys(out.inputs)) if (typeof saved.inputs?.[k] === typeof out.inputs[k]) out.inputs[k] = saved.inputs[k];
     for (const [k, p] of Object.entries(out.plots)) {
@@ -161,7 +165,6 @@
   // نمط الخط على الشاشة: المنقط والمتقطع يتناسبان مع السماكة
   const dashFor = (line, width) => { const u = Math.max(1, width || 1); return line === 'dotted' ? [u, 3 * u] : line === 'dashed' ? [6 * u, 4 * u] : []; };
   // المغناطيس كما في TradingView: يلصق نقطة الرسم بأقرب سعر من الشمعة (افتتاح، أعلى، أدنى، إغلاق)؛
-  // وفي الفيبوناتشي بالذيل فقط (أعلى أو أدنى سعر) لأن التصحيح يُقاس من ذيل القمة إلى ذيل القاع؛
   // «ضعيف» حين يقترب المؤشر منه فقط، و«قوي» دائمًا
   const MAGNETS = [['off', 'إيقاف'], ['weak', 'ضعيف'], ['strong', 'قوي']];
   const WEAK_MAGNET_PX = 14;
@@ -266,7 +269,7 @@
     .then(d => [INDEX_ENTRY, ...d.sectors.flatMap(sector => sector.stocks.map(x => ({ symbol: String(x.symbol), name: x.name, en: x.nameEn || '', sector: sector.name, page: 'company.html' })))])
     .catch(() => { stockListPromise = null; return []; });
   // الرمز المطابق أولًا، ثم ما يبدأ به الرمز، ثم ما يبدأ به الاسم
-  // الرمز يُقارن بحروف صغيرة لأن الاستعلام مُطبَّع هكذا (رمز المؤشر TASI حروف لا أرقام)
+  // الرمز يُقارن بحروف صغيرة لأن الاستعلام مُطبَّع هكذا (رمز المؤشر SPX حروف لا أرقام)
   const symbolOf = x => x.symbol.toLowerCase();
   const searchRank = (x, q) => symbolOf(x) === q ? 0 : symbolOf(x).startsWith(q) ? 1 : norm(x.name).startsWith(q) || norm(x.en).startsWith(q) ? 2 : 3;
   function searchStocks(list, query) {
@@ -278,9 +281,11 @@
   const RESET_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || globalThis.navigator?.userAgent || '') ? '⌥ + R' : 'Alt + R';
   const bigJumps = file => (file.flags || []).filter(f => Math.abs(f.change) >= 15);
 
-  const state = { adj: true, divMarks: true, type: 'candles', interval: 'd', range: '1y', ind: new Set(['vol', 'sma50']), tool: null, magnet: 'off', locked: false, hidden: false, stay: false, favBar: false, fav: [...DEFAULT_FAV], last: {} };
-  try { const saved = JSON.parse(readChart('cc-settings') || 'null'); if (saved) { if (typeof saved.adj === 'boolean') state.adj = saved.adj; if (typeof saved.divMarks === 'boolean') state.divMarks = saved.divMarks; if (saved.type) state.type = saved.type; if (Array.isArray(saved.ind)) state.ind = new Set(saved.ind); if (MAGNETS.some(([id]) => id === saved.magnet)) state.magnet = saved.magnet; state.locked = saved.locked === true; state.hidden = saved.hidden === true; state.stay = saved.stay === true; state.favBar = saved.favBar === true; if (Array.isArray(saved.fav)) state.fav = saved.fav.filter(id => TOOLS.some(([t]) => t === id)); if (saved.last && typeof saved.last === 'object') for (const g of TOOL_GROUPS) if (g.tools.includes(saved.last[g.id])) state.last[g.id] = saved.last[g.id]; } } catch { /* storage unavailable */ }
-  const saveSettings = () => { try { localStorage.setItem(chartPrefix + 'cc-settings', JSON.stringify({ adj: state.adj, divMarks: state.divMarks, type: state.type, ind: [...state.ind], magnet: state.magnet, locked: state.locked, hidden: state.hidden, stay: state.stay, favBar: state.favBar, fav: state.fav, last: state.last })); } catch { /* ignore */ } };
+  // الشارت يعرض الأسعار كما تُداولت؛ تعديل التوزيعات (ADJ) اختياري. adjV: الإعداد المحفوظ قبل هذا التغيير كان مفعّلًا تلقائيًا فيُتجاهل مرة واحدة.
+  const ADJ_V = 2;
+  const state = { adj: false, divMarks: true, type: 'candles', interval: 'd', range: '1y', ind: new Set(['vol', 'sma50']), tool: null, magnet: 'off', locked: false, hidden: false, stay: false, favBar: false, fav: [...DEFAULT_FAV], last: {} };
+  try { const saved = JSON.parse(readChart('cc-settings') || 'null'); if (saved) { if (typeof saved.adj === 'boolean' && saved.adjV === ADJ_V) state.adj = saved.adj; if (typeof saved.divMarks === 'boolean') state.divMarks = saved.divMarks; if (saved.type) state.type = saved.type; if (Array.isArray(saved.ind)) state.ind = new Set(saved.ind); if (MAGNETS.some(([id]) => id === saved.magnet)) state.magnet = saved.magnet; state.locked = saved.locked === true; state.hidden = saved.hidden === true; state.stay = saved.stay === true; state.favBar = saved.favBar === true; if (Array.isArray(saved.fav)) state.fav = saved.fav.filter(id => TOOLS.some(([t]) => t === id)); if (saved.last && typeof saved.last === 'object') for (const g of TOOL_GROUPS) if (g.tools.includes(saved.last[g.id])) state.last[g.id] = saved.last[g.id]; } } catch { /* storage unavailable */ }
+  const saveSettings = () => { try { localStorage.setItem(chartPrefix + 'cc-settings', JSON.stringify({ adj: state.adj, adjV: ADJ_V, divMarks: state.divMarks, type: state.type, ind: [...state.ind], magnet: state.magnet, locked: state.locked, hidden: state.hidden, stay: state.stay, favBar: state.favBar, fav: state.fav, last: state.last })); } catch { /* ignore */ } };
   const loadDrawings = symbol => { try { return JSON.parse(readChart(`cc-draw-${symbol}`) || '[]'); } catch { return []; } };
   const saveDrawings = (symbol, list) => { try { localStorage.setItem(chartPrefix + `cc-draw-${symbol}`, JSON.stringify(list)); } catch { /* ignore */ } };
 
@@ -291,13 +296,16 @@
     s.onload = () => resolve(window.LightweightCharts); s.onerror = () => { libPromise = null; reject(new Error('chart library unavailable')); };
     document.head.append(s);
   });
+  // Both US chart entry points already include the US trading ticket.
+  const loadPortfolio = async () => window.Portfolio || null;
 
   /* ---------- البيانات ---------- */
   const bars = file => file.d.map((d, i) => ({ time: d, open: file.o[i], high: file.h[i], low: file.l[i], close: file.c[i], volume: file.v[i] }));
-  const weekStart = iso => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+  const weekStart = iso => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); };
   // تعديل التوزيعات النقدية كما في TradingView (ADJ): كل سعر قبل تاريخ الاستحقاق يُضرب في
   // (1 − التوزيع ÷ إغلاق الجلسة السابقة له). الحجم لا يتغير.
-  function adjustDividends(daily, dividends = []) {
+  // معامل التعديل لكل شمعة (1 = بلا تعديل). يستعمله التعديل نفسه ورسم مناطق الماسح حين يُطفأ ADJ.
+  function dividendFactors(daily, dividends = []) {
     const factor = new Array(daily.length).fill(1);
     for (const [date, amount] of dividends) {
       const i = daily.findIndex(b => b.time >= date);
@@ -305,11 +313,15 @@
       const f = 1 - amount / daily[i - 1].close;
       for (let j = 0; j < i; j++) factor[j] *= f;
     }
+    return factor;
+  }
+  function adjustDividends(daily, dividends = []) {
+    const factor = dividendFactors(daily, dividends);
     return daily.map((b, i) => factor[i] === 1 ? b : { ...b, open: b.open * factor[i], high: b.high * factor[i], low: b.low * factor[i], close: b.close * factor[i] });
   }
   function group(daily, interval) {
     if (interval === 'd') return daily;
-    const key = interval === 'w' ? b => weekStart(b.time) : b => b.time.slice(0, 7);
+    const key = interval === 'w' ? b => weekStart(b.time) : b => b.time.slice(0,4) + '-' + Math.floor((Number(b.time.slice(5,7))-1)/MONTH_SPAN[interval]);
     const out = [];
     for (const b of daily) {
       const last = out.at(-1);
@@ -320,21 +332,39 @@
   }
   // تواريخ بعد آخر شمعة (للرسم في المستقبل كما في TradingView): جلسات تداول الاثنين – الجمعة في اليومي،
   // وأسابيع في الأسبوعي، وأشهر في الشهري. لا تُحسب العطل الرسمية المقبلة.
-  const isTradingDay = d => d.getUTCDay() !== 0 && d.getUTCDay() !== 6;
+  const isTradingDay = d => feed ? feed.workday(d.toISOString().slice(0,10)) : d.getUTCDay() >= 1 && d.getUTCDay() <= 5;
   function addPeriods(iso, n, interval) {
+    if (!n) return iso;
+    if (feed?.steps[interval]) return feed.advance(iso,n,feed.steps[interval]);
     const d = new Date(`${iso}T12:00:00Z`);
-    if (interval === 'w') d.setUTCDate(d.getUTCDate() + 7 * n);
-    else if (interval === 'm') d.setUTCMonth(d.getUTCMonth() + n);
+    if (interval === 'w') d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7 + 7 * n);
+    else if (MONTH_SPAN[interval]) {
+      const span = MONTH_SPAN[interval];
+      d.setUTCMonth((Math.floor(d.getUTCMonth() / span) + n) * span, 1);
+    }
     else for (let left = n; left > 0;) { d.setUTCDate(d.getUTCDate() + 1); if (isTradingDay(d)) left -= 1; }
     return d.toISOString().slice(0, 10);
   }
   function periodsBetween(fromIso, toIso, interval) {
+    if (feed?.steps[interval]) return feed.distance(fromIso,toIso,feed.steps[interval]);
     const from = new Date(`${fromIso}T12:00:00Z`), to = new Date(`${toIso}T12:00:00Z`);
     if (to <= from) return 0;
-    if (interval === 'w') return Math.round((to - from) / (7 * 864e5));
-    if (interval === 'm') return (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth();
+    if (interval === 'w') return (Date.parse(weekStart(toIso)) - Date.parse(weekStart(fromIso))) / (7 * 864e5);
+    if (MONTH_SPAN[interval]) {
+      const span = MONTH_SPAN[interval];
+      return (to.getUTCFullYear() - from.getUTCFullYear()) * (12/span) + Math.floor(to.getUTCMonth()/span) - Math.floor(from.getUTCMonth()/span);
+    }
     let count = 0; for (const d = new Date(from); d < to;) { d.setUTCDate(d.getUTCDate() + 1); if (isTradingDay(d)) count += 1; }
     return count;
+  }
+  // نقاط زمنية فارغة لمحور الوقت فقط. لا تدخل في الشموع أو حساب المؤشرات.
+  function futurePeriods(last, interval, count) {
+    const points = [];
+    for (let time = last; points.length < count;) {
+      time = addPeriods(time, 1, interval);
+      points.push({ time });
+    }
+    return points;
   }
   const fromDate = (lastIso, months) => { const d = new Date(`${lastIso}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() - months); return d.toISOString().slice(0, 10); };
 
@@ -408,6 +438,31 @@
   const side = (attrs, svgIcon, tip, pressed) => `<button type="button" ${attrs} aria-label="${tip}" data-tip="${tip}"${pressed == null ? '' : ` aria-pressed="${pressed}"`}>${svgIcon}</button>`;
   const chip = (attr, id, label, on, title = '') => `<button type="button" data-${attr}="${id}" aria-pressed="${on}"${title ? ` title="${title}"` : ''}>${label}</button>`;
 
+  // Keep single-tick wicks legible even when hundreds of minutes trade in a narrow band.
+  // This padding is display-only. Use observed price differences, never a guessed exchange tick.
+  function minuteSpan(bars) {
+    const levels = new Set();
+    for (const b of bars.slice(-301)) {
+      for (const price of [b.open,b.high,b.low,b.close]) levels.add(Math.round(price*100));
+    }
+    const prices = [...levels].sort((a,b)=>a-b);
+    let gap = Infinity;
+    for (let i=1; i<prices.length; i++) gap = Math.min(gap,prices[i]-prices[i-1]);
+    const price = bars.at(-1)?.close || 0;
+    if (!Number.isFinite(gap)) return price * 0.006;
+    return Math.min(price*0.025, 12*gap/100);
+  }
+  function minuteScale(info, span) {
+    const range = info?.priceRange;
+    if (!range || range.maxValue-range.minValue >= span) return info;
+    const center = (range.minValue+range.maxValue)/2;
+    return {...info,priceRange:{minValue:center-span/2,maxValue:center+span/2}};
+  }
+  function minuteWindow(length, width) {
+    const count = Math.min(length,Math.max(24,Math.floor(width/8)));
+    return {from:length-count-0.5, to:length-0.5+Math.max(3,Math.round(count*0.075))};
+  }
+
   // شموع الأسهم التي فُتحت من بحث الشارت (الملفات تتغير يوميًا، فلا تُؤخذ من ذاكرة المتصفح)
   // لكل سهم ملفان: ohlc/<الرمز>.json للجلسات الأخيرة (يتحدث يوميًا)، وohlc/history/<الرمز>.json لما قبلها منذ 2010
   function joinCandles(recent, history) {
@@ -429,10 +484,18 @@
     }
     return null;
   };
+  let dividendBook;
+  async function withDividends(file) {
+    if (!file || file.symbol==='SPX') return file;
+    dividendBook ??= getJson('chart-dividends.json');
+    const list = (await dividendBook)?.companies?.[file.symbol]?.values;
+    return list?.length ? {...file,div:list} : file;
+  }
   const candleFiles = new Map();
   const loadCandleFile = sym => {
     if (!candleFiles.has(sym)) candleFiles.set(sym, getJson(`ohlc/${encodeURIComponent(sym)}.json`)
       .then(async recent => recent?.historyThrough ? joinCandles(recent, await getJson(`ohlc/history/${encodeURIComponent(sym)}.json`)) : recent)
+      .then(withDividends)
       .then(d => d?.d?.length > 1 ? d : null)
       .then(d => { if (!d) candleFiles.delete(sym); return d; }));
     return candleFiles.get(sym);
@@ -444,8 +507,18 @@
   function mount(panel, file, { home = null, away = {}, keepFull = false, levels = [] } = {}) {
     current?.destroy({ keepFull });
     home ??= { symbol: String(file.symbol), file };
-    let raw = bars(file); const symbol = file.symbol, estimated = new Set(file.est || []), dividends = (file.div || []).filter(([d]) => d > raw[0]?.time && d <= raw.at(-1)?.time);
-    let daily = state.adj ? adjustDividends(raw, dividends) : raw;
+    const symbol = String(file.symbol);
+    let raw = bars(file), estimated = new Set(file.est || []), dividends = (file.div || []).filter(([d]) => d > raw[0]?.time && d <= raw.at(-1)?.time);
+    let pendingBar = null, disposed = false, sequence = 0, controller, pollTimer, officialTimer, heartbeat;
+    const snapshots = new Map();
+    const intra = () => !!feed.steps[state.interval];
+    const rangeButtons = () => (state.interval === '1m' ? MINUTE_RANGES : intra() ? SHORT_RANGES : RANGES).map(([id,t]) => chip('crange',id,t,id === state.range)).join('');
+    const options = list => list.map(([id,t]) => `<option value="${id}">${t}</option>`).join('');
+    const requested = panel.id === 'ta-chart' && !current ? new URLSearchParams(location.search).get('tf') : null;
+    const preferred = INTERVALS.some(([id])=>id===requested) ? requested : state.interval;
+    // Keep a valid daily chart visible while the first intraday series loads.
+    if (intra()) { state.interval = 'd'; state.range = DEFAULT_RANGE.d; }
+
     let drawings = loadDrawings(symbol), pending = null, pending2 = null; // pending2: القناة المتوازية بعد نقطتيها، تنتظر النقرة الثالثة
     panel.innerHTML = `
       <div class="cc-toolbar">
@@ -458,11 +531,12 @@
         </div>
         <div class="cc-groups">
           <div class="cq-range cc-typegroup" role="group" aria-label="نوع الشارت">${TYPES.map(([id, t]) => `<button type="button" data-type="${id}" aria-pressed="${id === state.type}" aria-label="${t}" title="${t}">${TYPE_ICONS[id]}</button>`).join('')}</div>
-          <div class="cq-range" role="group" aria-label="الفترة الزمنية للشمعة">${INTERVALS.map(([id, t]) => chip('interval', id, t, id === state.interval)).join('')}</div>
+          <div class="cq-range" role="group" aria-label="الفترة الزمنية للشمعة">${BASIC.map(([id, t]) => chip('interval', id, t, id === state.interval)).join('')}
+            <select class="cc-resolution" aria-label="فواصل إضافية"><option value="" disabled>المزيد</option><optgroup label="داخل الجلسة">${options(SHORT)}</optgroup><optgroup label="فترات أطول">${options(LONG)}</optgroup></select></div>
           ${dividends.length ? `<div class="cq-range" role="group" aria-label="التوزيعات">${chip('adj', '1', 'ADJ', state.adj, 'تعديل الأسعار للتوزيعات النقدية، كما في زر ADJ في TradingView')}${chip('divmarks', '1', 'علامات D', state.divMarks, 'إظهار علامة D على شمعة استحقاق كل توزيع نقدي أو إخفاؤها')}</div>` : ''}
         </div>
         <div class="cc-end">
-          <span class="pf-trade-btns" data-pf-btns hidden title="تداول افتراضي بمحفظتك"><button type="button" class="pf-trade-btn buy" data-pf-trade="buy" data-pf-symbol="${esc(symbol)}">شراء</button><button type="button" class="pf-trade-btn sell" data-pf-trade="sell" data-pf-symbol="${esc(symbol)}">بيع</button></span>
+          <div class="cc-trade" role="group" aria-label="المحفظة الافتراضية" hidden></div>
           <span class="cq-range-change cc-change"></span>
           <button type="button" class="cc-full-btn" data-full aria-pressed="false" title="تكبير الرسم البياني ليملأ الشاشة (F)">${ICON_FULL}<span>ملء الشاشة</span></button>
         </div>
@@ -488,7 +562,7 @@
         </div>
         <div class="cc-main" dir="rtl">
           <div class="cc-legend" aria-live="polite"></div>
-          <div class="cc-head" dir="ltr"><img class="cc-head-logo" src="logos/${esc(symbol)}.svg" alt="" width="24" height="24" onerror="this.remove()"><b class="cc-head-sym">${esc(symbol)}</b><span class="cc-head-int">${INTERVALS.find(([id]) => id === state.interval)?.[1] ?? ''}</span></div>
+          <div class="cc-head" dir="ltr"><img class="cc-head-logo" src="logos/${esc(symbol)}.svg" alt="" width="24" height="24" onerror="this.remove()"><b class="cc-head-sym">${esc(symbol)}</b><span class="cc-head-int">${INTERVALS.find(([id]) => id === state.interval)?.[1] ?? ''}</span><span class="cc-feed" dir="rtl"><span class="cc-status"></span><span class="cc-count"></span></span></div>
           <div class="cc-stage">
             <div class="cc-chart" dir="ltr"><p class="cq-empty">جار تحميل الشارت…</p></div><div class="cc-ftb" role="toolbar" aria-label="خيارات الرسم المحدد" hidden><button type="button" data-ftb="more" aria-haspopup="true" aria-expanded="false" aria-label="المزيد" title="المزيد">${ICONS.more}</button><span class="cc-ftb-sep"></span><input type="color" data-ftb="color" aria-label="لون الرسم" title="لون الرسم"><select data-ftb="width" aria-label="السماكة" title="السماكة">${[1, 2, 3, 4].map(w => `<option value="${w}">${w}px</option>`).join('')}</select><select data-ftb="line" aria-label="نمط الخط" title="نمط الخط">${LINE_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select><span class="cc-ftb-sep"></span><button type="button" data-ftb="lock" aria-pressed="false" aria-label="قفل الرسم" title="قفل الرسم">${ICONS.unlock}</button><button type="button" data-ftb="hide" aria-label="إخفاء الرسم" title="إخفاء الرسم">${ICONS.eye}</button><button type="button" data-ftb="settings" aria-label="إعدادات الرسم" title="إعدادات الرسم">${ICONS.gear}</button><button type="button" data-ftb="delete" aria-label="حذف الرسم" title="حذف الرسم (Delete)">${ICONS.trash}</button></div><div class="cc-more" dir="rtl" role="menu" aria-label="المزيد" hidden></div>
             <div class="cc-ilegend" dir="ltr"></div>
@@ -499,7 +573,7 @@
         <div class="cc-tip" dir="rtl" role="tooltip" hidden></div>
         <div class="cc-favbar" dir="ltr" role="toolbar" aria-label="الأدوات المفضلة" hidden></div>
       </div>
-      <div class="cc-bottom" role="group" aria-label="مدة العرض">${RANGES.map(([id, t]) => chip('crange', id, t, id === state.range)).join('')}<span class="cc-clock" dir="ltr" aria-label="توقيت السعودية"></span></div>
+      <div class="cc-bottom" role="group" aria-label="مدة العرض">${rangeButtons()}<span class="cc-clock" dir="ltr" aria-label="توقيت نيويورك"></span></div>
       <p class="cc-hint" hidden></p>
       <div class="cc-dlg" hidden></div><div class="cc-dlg cc-ddlg" hidden></div>
       ${bigJumps(file).length ? `<p class="cq-source"><span class="cc-flag-note">▼ علامة على الشارت: قفزة تتجاوز 15% في جلسة واحدة، غالبًا إجراء على رأس المال.</span></p>` : ''}`;
@@ -507,34 +581,59 @@
     const searchBtn = panel.querySelector('[data-search]'), searchPop = panel.querySelector('.cc-search-pop'), searchInput = searchPop.querySelector('input'), searchList = searchPop.querySelector('ul');
     const body = panel.querySelector('.cc-body'), sideBar = panel.querySelector('.cc-side'), flyout = panel.querySelector('.cc-flyout'), tip = panel.querySelector('.cc-tip');
     renderFavBar();
+    const resolution = panel.querySelector('.cc-resolution'), status = panel.querySelector('.cc-status');
+    const count = panel.querySelector('.cc-count');
+    let message = '', cursor = null;
     // ساعة بتوقيت نيويورك في الشريط السفلي كما في TradingView
     const clock = panel.querySelector('.cc-clock');
     if (clock) {
       const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-      const tick = () => { if (!clock.isConnected) return clearInterval(timer); clock.textContent = `نيويورك  ${fmt.format(new Date())}`; };
-      const timer = setInterval(tick, 1000);
-      tick();
+      const tick = () => { if (!clock.isConnected || disposed) return clearInterval(heartbeat);
+        updateStatus();
+        clock.textContent = `نيويورك  ${fmt.format(new Date())}`; };
+      heartbeat = setInterval(tick, 1000);
     }
     const ilegend = panel.querySelector('.cc-ilegend'), stage = panel.querySelector('.cc-stage'), dlg = panel.querySelector('.cc-dlg');
-    let chart = null, LWC = null, colors = null, data = [], main = null, calc = {}, drawn = [], preview = null, volSeries = null, lastBuildAt = 0, liveTimer = null, liveBusy = false, avgLine = null, orderLines = [];
+    let chart = null, LWC = null, colors = null, data = [], main = null, calc = {}, drawn = [], preview = null, markerApi = null, PF = window.Portfolio || null;
     // المؤشرات على الشارت: المؤشر المحدد، ولوحة كل مؤشر، وخطوطه (لتحديده بالضغط عليه)
     let selInd = null, paneIds = [null], indLines = [], selPrims = [];
     // تحرير الرسوم: الرسمة المحددة، والسحب الجاري، ونقطة المغناطيس تحت المؤشر قبل الضغطة الأولى
     let selected = -1, drag = null, hover = null;
 
+    // سلسلة مستقلة حتى تقبل سلسلة السعر تحديث آخر شمعة ثم وصول شمعة جديدة.
+    let calendar = null, slots = [], extendFrame = 0;
+    function fillCalendar(count) {
+      slots = futurePeriods(data.at(-1).time, state.interval, count);
+      calendar.setData(slots);
+    }
     function visibleChange() {
       const range = chart?.timeScale().getVisibleLogicalRange();
       if (!range) return;
+      // مدد التقويم على دفعات عند السحب أو التصغير، وخارج دورة رسم المكتبة.
+      const ahead = Math.ceil(range.to) - lastIndex();
+      const limit = MONTH_SPAN[state.interval] ? 4096 : 32768;
+      if (ahead > slots.length - 32 && !extendFrame && slots.length < limit) {
+        extendFrame = requestAnimationFrame(() => {
+          extendFrame = 0;
+          if (!disposed && chart) fillCalendar(Math.min(limit, Math.max(slots.length * 2, ahead + 256)));
+        });
+      }
       const inView = data.slice(Math.max(0, Math.ceil(range.from)), Math.min(data.length, Math.floor(range.to) + 1));
       if (inView.length < 2) { changeEl.textContent = ''; return; }
       const ch = (inView.at(-1).close / inView[0].close - 1) * 100, dir = ch > 0 ? 'up' : ch < 0 ? 'down' : 'flat';
       changeEl.innerHTML = `<span class="cq-${dir}"><bdi>${ch > 0 ? '+' : ''}${f2.format(ch)}%</bdi></span> من <bdi>${dot(inView[0].time)}</bdi> إلى <bdi>${dot(inView.at(-1).end ?? inView.at(-1).time)}</bdi>`;
     }
     function showLegend(time) {
+      if (time != null && time > data.at(-1).time) {
+        showIndValues(-1);
+        legend.innerHTML = '<b>\u2067فترة مستقبلية · \u2066' + dot(time) + '\u2069\u2069</b>';
+        return;
+      }
       const i = time == null ? data.length - 1 : data.findIndex(b => b.time === time);
       const b = data[i]; if (!b) return;
       const prev = data[i - 1], ch = prev ? (b.close / prev.close - 1) * 100 : null, dir = ch > 0 ? 'up' : ch < 0 ? 'down' : 'flat';
-      const when = state.interval === 'd' ? longDate(b.time) : state.interval === 'w' ? `أسبوع ${longDate(b.time)} – ${longDate(b.end)}` : `${MONTHS[Number(b.time.slice(5, 7)) - 1]} ${b.time.slice(0, 4)}`;
+      const when = intra() ? dot(b.time) : LONG.some(([id]) => id === state.interval)
+        ? longDate(b.time) + ' – ' + longDate(b.end) : state.interval === 'd' ? longDate(b.time) : state.interval === 'w' ? `أسبوع ${longDate(b.time)} – ${longDate(b.end)}` : `${MONTHS[Number(b.time.slice(5, 7)) - 1]} ${b.time.slice(0, 4)}`;
       const cell = (k, v) => `<span>${k} <bdi>${v}</bdi></span>`;
       showIndValues(i);
       // جلسة لم تصل شمعتها من المصدر: الإغلاق رسمي، والافتتاح والأعلى والأدنى والحجم تقديرية
@@ -547,7 +646,7 @@
 
     /* ---------- سطر حالة كل مؤشر على الشارت، كما في TradingView: الاسم والمدخلات والقيم، وأزرار الإخفاء والإعدادات والحذف ---------- */
     const plotColor = (id, key) => indCfg[id].plots[key].color ?? (id === 'vol' ? colors[key] : colors.muted);
-    const shownInd = id => state.ind.has(id) && indCfg[id].vis[state.interval];
+    const shownInd = id => state.ind.has(id) && indCfg[id].vis[state.interval] !== false;
     function renderIndRows() {
       const ids = INDICATORS.map(x => x.id).filter(shownInd);
       const groups = [['vol', 'sma20', 'sma50', 'sma200', 'ema20', 'bb'].filter(id => ids.includes(id)), ...paneIds.slice(1).map(id => [id])];
@@ -704,7 +803,7 @@
           : `<div class="cc-dlg-plot">${check(`data-don="${key}"`, p.on, PLOT_LABELS[key])}${color(`data-dc="${key}"`, plotColor(id, key))}${id === 'vol' ? '' : widthSel(key)}</div>`).join('')
           + outputOpts();
       } else {
-        content = `<p class="cc-dlg-note">يظهر المؤشر على فترات الشموع المحددة فقط.</p>${INTERVALS.map(([k]) => check(`data-dvis="${k}"`, s.vis[k], { d: 'الأيام (يومي)', w: 'الأسابيع (أسبوعي)', m: 'الشهور (شهري)' }[k])).join('')}`;
+        content = `<p class="cc-dlg-note">يظهر المؤشر على فترات الشموع المحددة فقط.</p>${INTERVALS.map(([k]) => check(`data-dvis="${k}"`, s.vis[k] !== false, INTERVALS.find(([id]) => id === k)[1])).join('')}`;
       }
       const tabBtn = (k, t) => `<button type="button" role="tab" data-dtab="${k}" aria-selected="${tab === k}">${t}</button>`;
       dlg.innerHTML = `<div class="cc-dlg-box" role="dialog" aria-modal="true" aria-label="إعدادات ${esc(indTitle(id))}" dir="rtl">
@@ -768,8 +867,14 @@
     // الرسوم محفوظة بالسعر والتاريخ، فتظهر في اليومي والأسبوعي والشهري (على أقرب شمعة)
     const barIndex = iso => { let k = 0; for (let i = 0; i < data.length && data[i].time <= iso; i++) k = i; return k; };
     const lastIndex = () => data.length - 1;
-    const logicalOf = iso => iso > data[lastIndex()].time ? lastIndex() + periodsBetween(data[lastIndex()].time, iso, state.interval) : barIndex(iso);
-    const timeAt = index => index <= lastIndex() ? data[Math.max(0, index)].time : addPeriods(data[lastIndex()].time, index - lastIndex(), state.interval);
+    const logicalOf = anchor => {
+      const iso = intra() ? (typeof anchor === 'number' ? anchor : feed.start(anchor)) : feed.day(anchor);
+      return iso > data[lastIndex()].time ? lastIndex() + periodsBetween(data[lastIndex()].time, iso, state.interval) : barIndex(iso);
+    };
+    function timeAt(index) {
+      if (index <= lastIndex()) return data[Math.max(0, index)].time;
+      return slots[index - data.length]?.time ?? addPeriods(data.at(-1).time, index - lastIndex(), state.interval);
+    }
     // نمط كل رسم: الافتراضي لنوعه، مع ما خصّصه المستخدم له
     const styleOf = d => ({ ...(DRAW_DEFAULT[d.type] || {}), ...(d.style || {}) });
     // لون الرسم؛ نطاق السعر أزرق للصعود وأحمر للهبوط إن لم يُخصَّص، وفيبوناتشي لونه من إعداداتها
@@ -914,8 +1019,18 @@
         const sx = z.since ? ts.logicalToCoordinate(logicalOf(z.since)) : 0, x0 = Math.min(W, Math.max(0, sx ?? 0));
         const mid = (y1 + y2) / 2, h = Math.max(7, Math.abs(y2 - y1)), top = mid - h / 2, color = lv.color || colors.gold;
         const rgb = /^#([0-9a-f]{6})$/i.exec(color), tint = a => rgb ? `rgba(${parseInt(rgb[1].slice(0, 2), 16)},${parseInt(rgb[1].slice(2, 4), 16)},${parseInt(rgb[1].slice(4), 16)},${a})` : color;
-        ctx.fillStyle = tint(0.16); ctx.fillRect(x0, top, W - x0, h);
-        ctx.fillStyle = tint(0.7); ctx.fillRect(x0, top, W - x0, 1); ctx.fillRect(x0, top + h - 1, W - x0, 1);
+        // مناطق الماسح محسوبة على الأسعار المعدّلة للتوزيعات (ADJ). حين يُطفأ ADJ تُرسم المنطقة درجات: في كل فترة بين استحقاقين
+        // تُقسم حدودها على معامل التعديل فتبقى فوق الشموع نفسها التي بُنيت منها، لا عائمة بعيداً عنها.
+        const paint = (xa, xb, yh, yl) => { const hh = Math.max(7, Math.abs(yl - yh)), tp = (yh + yl) / 2 - hh / 2; ctx.fillStyle = tint(0.16); ctx.fillRect(xa, tp, xb - xa, hh); ctx.fillStyle = tint(0.7); ctx.fillRect(xa, tp, xb - xa, 1); ctx.fillRect(xa, tp + hh - 1, xb - xa, 1); };
+        if (!state.adj && dividends.length) {
+          const f = dividendFactors(raw, dividends), from = Math.max(0, raw.findIndex(b => b.time >= (z.since || raw[0].time)));
+          const cuts = [from]; for (let k = from + 1; k < raw.length; k++) if (f[k] !== f[k - 1]) cuts.push(k);
+          cuts.forEach((k, n) => {
+            const xa = n === 0 ? x0 : ts.logicalToCoordinate(logicalOf(raw[k].time)), xb = n + 1 < cuts.length ? ts.logicalToCoordinate(logicalOf(raw[cuts[n + 1]].time)) : W;
+            const ya = main.priceToCoordinate(z.high / f[k]), yb = main.priceToCoordinate(z.low / f[k]);
+            if (xa != null && xb != null && ya != null && yb != null) paint(Math.min(W, Math.max(0, xa)), Math.min(W, Math.max(0, xb)), ya, yb);
+          });
+        } else paint(x0, W, y1, y2);
         ctx.font = font12; ctx.textAlign = 'right'; ctx.textBaseline = z.side === 'resistance' ? 'bottom' : 'top';
         const label = z.title || '', ty = z.side === 'resistance' ? top - 3 : top + h + 3;
         ctx.lineWidth = 3; ctx.strokeStyle = colors.bg || '#11161d'; ctx.strokeText(label, W - 8, ty); ctx.fillStyle = color; ctx.fillText(label, W - 8, ty);
@@ -975,12 +1090,172 @@
         }
       };
     }
-    function build(keepRange) {
-      const saved = keepRange && chart ? chart.timeScale().getVisibleLogicalRange() : null;
-      chart?.remove();
-      box.innerHTML = '';
-      daily = state.adj ? adjustDividends(raw, dividends) : raw;
-      data = group(daily, state.interval);
+    // The archive is immutable. Only the independent overlay can change between official updates.
+    function displayedBars() {
+      const all = pendingBar ? [...raw,pendingBar] : raw;
+      const daily = state.adj ? adjustDividends(all,dividends) : all;
+      if (!intra()) return group(daily,state.interval);
+      const list = feed.aggregate(snapshots.get(feed.base(state.interval)).bars,state.interval);
+      if (!state.adj || !dividends.length) return list;
+      const factors = dividendFactors(all,dividends);
+      const byDate = new Map(all.map((b,i)=>[b.time,factors[i]]));
+      return list.map(b => {
+        const f = byDate.get(feed.day(b.time)) ?? 1;
+        return {...b,open:b.open*f,high:b.high*f,low:b.low*f,close:b.close*f};
+      });
+    }
+    function updateStatus() {
+      const t = feed.now(), snapshot = snapshots.get(feed.base(state.interval));
+      const date = raw.at(-1).time, official = file.officialThrough >= date;
+      const quote = intra() || pendingBar;
+      let label = (official ? 'إغلاق رسمي' : 'آخر جلسة') + ' ⁦' + dot(date) + '⁩';
+      if (quote && snapshot) {
+        const settled = intra() && snapshot.asOf >= feed.close(feed.day(snapshot.asOf));
+        const stamp = settled ? snapshot.bars.at(-1)[0] : snapshot.asOf, age = Math.floor(Math.max(0,t-stamp)/60);
+        const sameDay = feed.day(stamp) === feed.day(t);
+        const when = (sameDay ? '' : dot(feed.day(stamp))+' ') + feed.hm(stamp);
+        label = (snapshot.fallback ? 'آخر شمعة محفوظة' : settled ? 'آخر شمعة' : 'آخر سعر') + ' ⁦' + when + '⁩';
+        if (sameDay) label += ' · ' + (t < feed.close(feed.day(t)) ? 'تأخر ' : 'منذ ') + '⁦' + age + '⁩ د';
+        if (!intra()) label += ' · مؤقت';
+        if (intra() && official && feed.day(stamp) === date) label += ' · الإغلاق الرسمي ⁦' + f2.format(raw.at(-1).close) + '⁩';
+      }
+      const text = '⁧' + (message ? message+' · ' : '') + label + '⁩';
+      if (status.textContent !== text) status.textContent = text;
+      status.parentElement.toggleAttribute('data-stale', !!message || !!(quote && snapshot?.fallback));
+      count.title = 'بتوقيت نيويورك وفق تقويم الجلسات المعلن، دون الإغلاقات الطارئة';
+      status.title = quote ? '⁧شموع الجلسة العادية من ⁦Yahoo Finance⁩ بتوقيت نيويورك. قد تتأخر الأسعار.⁩' : file.source;
+      count.textContent = feed.countdown(state.interval,t);
+    }
+    function syncInterval() {
+      resolution.value = BASIC.some(([id])=>id===state.interval) ? '' : state.interval;
+      resolution.classList.toggle('active', !!resolution.value);
+      panel.querySelectorAll('[data-interval]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.interval===state.interval)));
+      panel.querySelector('.cc-head-int').textContent = INTERVALS.find(([id])=>id===state.interval)[1];
+      const bottom = panel.querySelector('.cc-bottom');
+      bottom.querySelectorAll('[data-crange]').forEach(b=>b.remove());
+      bottom.insertAdjacentHTML('afterbegin',rangeButtons());
+    }
+    function switchTo(id) {
+      if (state.interval !== id) {
+        state.interval = id; state.range = DEFAULT_RANGE[id]; cursor = null;
+        pending = pending2 = hover = preview = drag = null;
+        syncInterval(); build(false);
+      } else { syncInterval(); refreshSeries(); }
+    }
+    let desired = preferred;
+    function chooseInterval(id) {
+      if (!INTERVALS.some(([key])=>key === id) || disposed || !LWC) return;
+      desired = id;
+      message = '';
+      controller?.abort(); clearTimeout(pollTimer);
+      const token = ++sequence;
+      if (!feed.steps[id] || snapshots.has(feed.base(id))) switchTo(id);
+      else { message = 'جارٍ تحميل الفاصل'; resolution.value = id; }
+      updateStatus();
+      poll(token);
+    }
+    resolution.addEventListener('change',()=>chooseInterval(resolution.value));
+    function chartIsActive() { return !disposed && box.isConnected && !document.hidden && panel.getClientRects().length > 0; }
+    function schedule(token) {
+      if (disposed || token !== sequence) return;
+      const t = feed.now(), elapsed = t-feed.start(feed.day(t));
+      const open = feed.workday(feed.day(t)) && elapsed >= 0 && t < feed.close(feed.day(t)) + 1500;
+      pollTimer = setTimeout(()=>poll(token), !chartIsActive() || open ? 15000 : 120000);
+    }
+    async function poll(token) {
+      if (disposed || token !== sequence) return;
+      if (!chartIsActive()) return schedule(token);
+      const id = desired, source = feed.base(id);
+      controller = new AbortController();
+      try {
+        const next = await feed.load(symbol,source,controller.signal);
+        if (token !== sequence || disposed) return;
+        const old = snapshots.get(source);
+        if (old && (old.asOf > next.asOf || (next.fallback && !old.fallback && old.asOf === next.asOf))) throw Error('older snapshot');
+        if (feed.steps[id] && !feed.aggregate(next.bars,id).length) throw Error('empty series');
+        snapshots.set(source,next);
+        if (source === '1d') pendingBar = feed.provisional(next,raw.at(-1).time);
+        message = '';
+        if (state.interval !== id) switchTo(id);
+        else refreshSeries();
+      } catch (err) {
+        if (token !== sequence || disposed) return;
+        message = state.interval !== id ? 'تعذّر تحميل الفاصل' : 'تعذّر التحديث';
+        desired = state.interval; syncInterval();
+      }
+      updateStatus(); schedule(token);
+    }
+    // Only a newly dated official file may replace the archive in this tab.
+    let checking = false;
+    async function refreshOfficial() {
+      if (disposed || checking) return;
+      clearTimeout(officialTimer);
+      checking = true;
+      try {
+        if (!chartIsActive() || raw.at(-1).time >= feed.day(feed.now())) return;
+        const path = encodeURIComponent(symbol)+'.json';
+        const recent = await getJson('ohlc/'+path+'?refresh='+Math.floor(Date.now()/120000));
+        if (disposed || String(recent?.symbol) !== symbol || !recent?.d?.length ||
+            recent.officialThrough !== recent.d.at(-1) || recent.officialThrough > feed.day(feed.now()) ||
+            recent.officialThrough <= raw.at(-1).time) return;
+        const history = recent.historyThrough ? await getJson('ohlc/history/'+path+'?through='+recent.officialThrough) : null;
+        if (disposed || (recent.historyThrough && history?.d?.at(-1)!==recent.historyThrough)) return;
+        dividendBook = null;
+        const full = await withDividends(joinCandles(recent,history));
+        if(disposed) return;
+        if (full.d[0] > raw[0].time || !['o','h','l','c','v'].every(k=>full[k]?.length===full.d.length)) return;
+        const next = bars(full);
+        if (next.some((b,i)=> !(b.close>0) || (i && b.time<=next[i-1].time))) return;
+        file = full; raw = next;
+        if (String(home.symbol) === symbol) home.file = full;
+        candleFiles.set(symbol,Promise.resolve(full));
+        estimated = new Set(file.est || []);
+        dividends = (file.div||[]).filter(([d])=>d>raw[0].time && d<=raw.at(-1).time);
+        if (pendingBar?.time <= raw.at(-1).time) pendingBar = null;
+        refreshSeries(); updateStatus();
+      } finally {
+        checking = false;
+        if (!disposed) officialTimer = setTimeout(refreshOfficial,120000);
+      }
+    }
+    function resume() {
+      if (document.hidden || disposed) return;
+      controller?.abort(); clearTimeout(pollTimer);
+      poll(++sequence); refreshOfficial();
+    }
+    // Reuse the chart, all panes and the user's viewport. A historical correction
+    // or a rolling intraday window needs setData, an ordinary tick only update().
+    let bindings = [];
+    function bind(series,point) {
+      bindings.push({series,point});
+      series.setData(data.map(point));
+    }
+    function refreshSeries() {
+      if (!chart || disposed) return;
+      const next = displayedBars(), old = data;
+      if (!next.length) return;
+      const same = (b,i) => ['time','open','high','low','close','volume'].every(k=>b[k]===next[i]?.[k]);
+      const tail = next.length >= old.length && old.at(-1).time === next[old.length-1]?.time && old.slice(0,-1).every(same);
+      if (tail && old.length===next.length && same(old.at(-1),old.length-1)) {
+        markerApi?.setMarkers(chartMarks()); showLegend(cursor); return;
+      }
+      const viewport = chart.timeScale().getVisibleLogicalRange();
+      data = next; calculate();
+      for (const {series,point} of bindings) {
+        if (tail) {
+          for (let i=old.length-1; i<data.length; i++) series.update(point(data[i],i));
+        } else series.setData(data.map(point));
+      }
+      if (old.at(-1).time !== data.at(-1).time) fillCalendar(slots.length);
+      if (!tail && viewport) {
+        const offset = data.findIndex(b=>b.time===old.at(-1).time) - old.length+1;
+        const shift = offset > -old.length ? offset : 0;
+        chart.timeScale().setVisibleLogicalRange({from:viewport.from+shift,to:viewport.to+shift});
+      }
+      markerApi?.setMarkers(chartMarks()); visibleChange(); showLegend(cursor); overlay.redraw();
+    }
+    function calculate() {
+      const previous = calc;
       // كل مؤشر بمدخلاته، ولا يُحسب ما لا يظهر على فترة الشمعة الحالية
       const source = key => data.map(b => srcOf(b, key));
       calc = {};
@@ -992,6 +1267,21 @@
         else if (id === 'rsi') { calc[id] = rsi(source(i.source), i.length); calc.rsiMa = maOf(calc[id], i.maLength, i.maType); }
         else if (id === 'macd') calc[id] = macd(source(i.source), i.fast, i.slow, i.signal, i.osc, i.sig);
       }
+      // Indicator primitives keep a reference to their value arrays.
+      for (const [id,values] of Object.entries(calc)) {
+        if (!previous[id]) continue;
+        previous[id].splice(0,previous[id].length,...values);
+        calc[id] = previous[id];
+      }
+    }
+    function build(keepRange) {
+      if (disposed || !LWC) return;
+      const saved = keepRange && chart ? chart.timeScale().getVisibleLogicalRange() : null;
+      cancelAnimationFrame(extendFrame); extendFrame = 0;
+      chart?.remove();
+      box.innerHTML = '';
+      data = displayedBars();
+      bindings = []; calc = {}; calculate();
       const panes = ['rsi', 'macd'].filter(shownInd);
       paneIds = [null, ...panes];
       box.style.setProperty('--cc-panes', panes.length);
@@ -1000,25 +1290,35 @@
         layout: { background: { type: 'solid', color: 'transparent' }, textColor: colors.muted, fontFamily: getComputedStyle(document.body).fontFamily, fontSize: 11, panes: { separatorColor: colors.line, separatorHoverColor: colors.line } },
         grid: { vertLines: { visible: false }, horzLines: { visible: false } },
         rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: shownInd('vol') ? 0.24 : 0.06 } },
-        timeScale: { borderVisible: false, rightOffset: 2, minBarSpacing: 0.05 },
+        timeScale: { borderVisible: false, rightOffset: 2, allowShiftVisibleRangeOnWhitespaceReplacement: true, minBarSpacing: 0.05, timeVisible:intra(), secondsVisible:false,
+          ...(intra() ? {tickMarkFormatter:(t,kind) => kind >= 3 ? feed.hm(t) : null} : {}) },
         crosshair: { mode: LWC.CrosshairMode.Normal },
-        localization: { priceFormatter: p => f2.format(p), timeFormatter: t => crosshairDate(t, state.interval) }
+        localization: { locale: 'ar-SA-u-ca-gregory-nu-latn', priceFormatter: p => f2.format(p), timeFormatter: t => crosshairDate(t, state.interval) }
       });
       const { up, down } = colors;
-      // خط سعر الإغلاق الأخير وملصقه بلون آخر شمعة: في الشموع تلوّنه المكتبة بلون الشمعة نفسها (بلا priceLineColor)،
-      // وفي الخط بحسب الإغلاق الأخير مقابل الإغلاق السابق (paintLastLine)
+      const minute = state.interval === '1m';
+      const minimumSpan = minute ? minuteSpan(data) : 0;
+      const minuteOptions = minute ? {
+        wickUpColor: colors.muted, wickDownColor: colors.muted,
+        autoscaleInfoProvider: original => minuteScale(original(),minimumSpan)
+      } : {};
       main = state.type === 'candles'
-        ? chart.addSeries(LWC.CandlestickSeries, { upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down })
-        : chart.addSeries(LWC.AreaSeries, { lineColor: colors.gold, topColor: colors.gold + '55', bottomColor: colors.gold + '00', lineWidth: 2 });
-      main.setData(state.type === 'candles' ? data.map(({ time, open, high, low, close }) => ({ time, open, high, low, close })) : data.map(b => ({ time: b.time, value: b.close })));
-      paintLastLine();
-      avgLine = null; orderLines = []; drawAvg();
-      indLines = []; selPrims = []; volSeries = null; lastBuildAt = Date.now();
+        ? chart.addSeries(LWC.CandlestickSeries, { upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, priceLineColor: colors.muted, ...minuteOptions })
+        : chart.addSeries(LWC.AreaSeries, { lineColor: colors.gold, topColor: colors.gold + '55', bottomColor: colors.gold + '00', lineWidth: 2, priceLineColor: colors.muted });
+      bind(main, ({time,open,high,low,close}) => {
+        if (state.type !== 'candles') return {time,value:close};
+        const bar = {time,open,high,low,close};
+        if (minute && open === close) Object.assign(bar,{color:colors.ink,borderColor:colors.ink});
+        return bar;
+      });
+      calendar = chart.addSeries(LWC.LineSeries, { visible: false, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      fillCalendar(512);
+      indLines = []; selPrims = [];
       if (shownInd('vol')) {
         const s = indCfg.vol, upC = plotColor('vol', 'up'), downC = plotColor('vol', 'down');
-        const volume = volSeries = chart.addSeries(LWC.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false, visible: !s.hidden });
+        const volume = chart.addSeries(LWC.HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false, visible: !s.hidden });
         chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-        volume.setData(data.map(b => { const plotKey = b.close >= b.open ? 'up' : 'down'; return s.plots[plotKey].on ? { time: b.time, value: b.volume, color: (plotKey === 'up' ? upC : downC) + '66' } : { time: b.time }; }));
+        bind(volume, b => { const plotKey = b.close >= b.open ? 'up' : 'down'; return s.plots[plotKey].on ? { time: b.time, value: b.volume, color: (plotKey === 'up' ? upC : downC) + '66' } : { time: b.time }; });
       }
       // خط من خطوط المؤشر بلونه وسماكته؛ يُسجَّل لتحديد المؤشر بالضغط عليه ولدوائر التحديد
       const line = (id, key, values, pane = 0, opts = {}) => {
@@ -1028,7 +1328,11 @@
         const fmt = s.precision == null ? {} : { priceFormat: { type: 'custom', minMove: 10 ** -s.precision, formatter: v => v.toFixed(s.precision) } };
         const type = p.type ? { lineType: { line: LWC.LineType.Simple, step: LWC.LineType.WithSteps, curve: LWC.LineType.Curved }[p.type] } : {};
         const series = chart.addSeries(LWC.LineSeries, { color, lineWidth: p.width, lastValueVisible: s.scaleLabels, priceLineVisible: false, crosshairMarkerVisible: false, visible: !s.hidden, ...opts, ...fmt, ...type }, pane);
-        series.setData(data.map((b, i) => values[i] == null ? { time: b.time } : { time: b.time, value: values[i] }));
+        const field = id === 'bb' ? {upper:'up',basis:'mid',lower:'low'}[key] : id === 'macd' ? key : null;
+        bind(series,(b,i)=>{
+          if (field) values[i] = calc[id][i]?.[field] ?? null;
+          return values[i] == null ? {time:b.time} : {time:b.time,value:values[i]};
+        });
         const marks = selectionMarks(id, values, color); series.attachPrimitive(marks); marks.series = series;
         if (pane === 0) indLines.push({ id, series, values });
         return series;
@@ -1046,7 +1350,7 @@
         series.createPriceLine({ price, color: rgba(plotColor(id, key), p.alpha ?? 100), lineWidth: Math.max(1, Math.round(p.width)), lineStyle, axisLabelVisible: false });
       };
       // سلسلة غير مرئية تثبّت لوحة المؤشر حتى لو أُطفئت كل خطوطه
-      const anchor = (values, pane) => { const s = chart.addSeries(LWC.LineSeries, { visible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false }, pane); s.setData(data.map((b, i) => values[i] == null ? { time: b.time } : { time: b.time, value: values[i] })); return s; };
+      const anchor = (values, pane) => { const s = chart.addSeries(LWC.LineSeries, { visible: false, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false }, pane); bind(s,(b,i)=>{ const value = values === calc.rsi ? values[i] : calc.macd[i]?.macd; return value == null ? {time:b.time} : {time:b.time,value}; }); return s; };
       let pane = 1;
       if (calc.rsi) {
         const s = indCfg.rsi;
@@ -1061,7 +1365,7 @@
         const s = indCfg.macd;
         if (s.plots.hist.on) {
           const hist = chart.addSeries(LWC.HistogramSeries, { lastValueVisible: false, priceLineVisible: false, visible: !s.hidden }, pane);
-          hist.setData(data.map((b, i) => { const v = calc.macd[i]?.hist; return v == null ? { time: b.time } : { time: b.time, value: v, color: s.plots.hist.colors[histColorIndex(v, calc.macd[i - 1]?.hist)] }; }));
+          bind(hist, (b,i) => { const v = calc.macd[i]?.hist; return v == null ? { time: b.time } : { time: b.time, value: v, color: s.plots.hist.colors[histColorIndex(v, calc.macd[i - 1]?.hist)] }; });
         }
         const m = line('macd', 'macd', calc.macd.map(v => v?.macd ?? null), pane);
         const sig = line('macd', 'signal', calc.macd.map(v => v?.signal ?? null), pane);
@@ -1071,29 +1375,80 @@
       if (selInd && !shownInd(selInd)) selInd = null;
       renderIndRows();
       requestAnimationFrame(positionIndRows); setTimeout(positionIndRows, 80); // بعد أن ترسم المكتبة اللوحات بأحجامها
-      if (state.interval === 'd') {
-        // علامة D على شمعة استحقاق كل توزيع، كما في TradingView، وعلامة القفزات غير المفسَّرة
-        const marks = bigJumps(file).filter(f => data.some(b => b.time === f.date)).map(f => ({ time: f.date, position: 'aboveBar', color: colors.gold, shape: 'arrowDown', text: `${f.change > 0 ? '+' : ''}${f2.format(f.change)}%` }));
-        if (state.divMarks) for (const [date, amount] of dividends) { const b = data.find(x => x.time >= date); if (b) marks.push({ time: b.time, position: 'belowBar', color: colors.gold, shape: 'circle', text: 'D', size: 0.6 }); }
-        if (marks.length) LWC.createSeriesMarkers(main, marks.sort((a, b) => a.time < b.time ? -1 : 1));
-      }
+      markerApi = LWC.createSeriesMarkers(main, chartMarks());
+      avgLine=null; orderLines=[]; drawAvg();
       main.attachPrimitive(overlay);
       drawn = []; paintDrawings();
       if (state.tool) chart.applyOptions({ handleScroll: false, handleScale: false });
       applyCrosshair();
-      chart.subscribeCrosshairMove(p => showLegend(p?.time ?? null));
+      chart.subscribeCrosshairMove(p => { cursor = p?.time ?? null; showLegend(cursor); });
       chart.timeScale().subscribeVisibleLogicalRangeChange(visibleChange);
       // بعد أن تطبّق المكتبة البيانات (في الإطار التالي)، وإلا أعادت ضبط المدى
       const apply = saved ? () => chart.timeScale().setVisibleLogicalRange(saved) : fitRange;
-      apply(); requestAnimationFrame(() => requestAnimationFrame(apply));
+      const instance = chart; apply(); requestAnimationFrame(() => requestAnimationFrame(() => { if (chart === instance) apply(); }));
       showLegend(null);
     }
+
+    // علامات الشموع: في اليومي علامة D لكل توزيع وعلامة القفزات غير المفسَّرة، وفي كل الفترات عمليات المحفظة الافتراضية
+    // (سهم أخضر تحت الشمعة للشراء وأحمر فوقها للبيع، على الشمعة التي تضم تاريخ العملية)
+    const barAt = date => { let lo = 0, hi = data.length - 1, at = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (feed.day(data[m].time) <= date) { at = m; lo = m + 1; } else hi = m - 1; } return at < 0 ? null : data[at]; };
+    function chartMarks() {
+      const marks = [];
+      if (state.interval === 'd') {
+        marks.push(...bigJumps(file).filter(f => data.some(b => b.time === f.date)).map(f => ({ time: f.date, position: 'aboveBar', color: colors.gold, shape: 'arrowDown', text: `${f.change > 0 ? '+' : ''}${f2.format(f.change)}%` })));
+        if (state.divMarks) for (const [date] of dividends) { const b = data.find(x => x.time >= date); if (b) marks.push({ time: b.time, position: 'belowBar', color: colors.gold, shape: 'circle', text: 'D', size: 0.6 }); }
+      }
+      if (PF) for (const t of PF.load().trades.filter(t=>t.symbol===symbol)) {
+        const timestamp = Date.parse(t.t ?? t.at) / 1000;
+        const b = intra() ? data.findLast(b => b.time<=timestamp && feed.day(b.time)===t.date && feed.day(timestamp)===t.date) : barAt(t.date);
+        if (!b || (!intra() && t.date > (data.at(-1).end ?? data.at(-1).time))) continue;
+        marks.push(t.side === 'buy'
+          ? { time: b.time, position: 'belowBar', color: colors.up, shape: 'arrowUp', text: `شراء ${t.qty}` }
+          : { time: b.time, position: 'aboveBar', color: colors.down, shape: 'arrowDown', text: `بيع ${t.qty}` });
+      }
+      return marks.sort((a, b) => a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+    }
+    const tradeBox = panel.querySelector('.cc-trade');
+    function renderTrade() {
+      if(!tradeBox) return;
+      const ok = !!PF && symbol !== 'SPX';
+      tradeBox.hidden = !ok;
+      if(!ok) { tradeBox.replaceChildren(); return; }
+      const held = PF.holding(symbol);
+      tradeBox.innerHTML = `${held ? `<a class="cc-trade-held" href="portfolio.html">تملك <bdi>${held.shares}</bdi> سهم</a>` : ''}<button type="button" class="cc-trade-btn buy" data-trade="buy">شراء</button>${held ? '<button type="button" class="cc-trade-btn sell" data-trade="sell">بيع</button>' : ''}`;
+    }
+    let avgLine=null, orderLines=[];
+    function drawAvg() {
+      if (!main) return;
+      try { if (avgLine) { main.removePriceLine(avgLine); avgLine = null; } } catch { avgLine = null; }
+      const h = window.Portfolio?.holding?.(symbol);
+      if (h?.avg > 0) avgLine = main.createPriceLine({ price: h.avg, color: '#f59e0b', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `متوسط شرائك · ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(h.shares)} سهم` });
+      // الأوامر المعلّقة (حد سعر) خطوط منقطة على الشارت
+      for (const l of orderLines) { try { main.removePriceLine(l); } catch { /* ignore */ } }
+      orderLines = [];
+      const P = window.Portfolio;
+      if (P) for (const o of P.openOrders(P.load(), String(symbol))) orderLines.push(main.createPriceLine({ price: o.limit, color: o.side === 'buy' ? '#2bb673' : '#e5484d', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `${o.side === 'buy' ? 'شراء' : 'بيع'} معلّق ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(o.qty)}` }));
+    }
+    const onPortfolio = () => {
+      renderTrade();
+      if (chart && markerApi) { drawAvg(); markerApi.setMarkers(chartMarks()); }
+    };
+    const onPortfolioStorage = event => { if (event.key === PF?.KEY) onPortfolio(); };
+    window.addEventListener('portfolio:change', onPortfolio);
+    window.addEventListener('storage', onPortfolioStorage);
 
     // العرض الافتراضي لمدة العرض المختارة، مع مساحة فارغة بعد آخر شمعة (نحو 8% من العرض) للرسم في المستقبل كما في TradingView
     function fitRange() {
       if (!chart || !data.length) return;
+      if (state.interval === '1m' && state.range === 'focus') {
+        const axis = chart.timeScale();
+        axis.setVisibleLogicalRange(minuteWindow(data.length,axis.width() || box.clientWidth));
+        return;
+      }
       const months = RANGES.find(r => r[0] === state.range)?.[2];
-      const from = months == null ? data[0].time : fromDate(data.at(-1).time, months);
+      const days = SHORT_RANGES.find(r => r[0] === state.range)?.[2];
+      const from = intra() && days ? feed.start([...new Set(data.map(b => feed.day(b.time)))].at(-days) || feed.day(data[0].time))
+        : months == null ? data[0].time : fromDate(data.at(-1).time, months);
       const start = Math.max(0, data.findIndex(b => b.time >= from)), room = Math.max(3, Math.round((data.length - start) * 0.08));
       chart.timeScale().setVisibleLogicalRange({ from: start - 0.5, to: data.length - 1 + room });
     }
@@ -1129,8 +1484,7 @@
     document.addEventListener('fullscreenchange', onFullscreenChange);
 
     // نقطة الرسم من موضع المؤشر: شمعة أقرب + السعر عند ذلك الارتفاع، داخل لوحة السعر فقط
-    // type: نوع الرسم، والفيبوناتشي يلتصق بذيل الشمعة فقط (أعلى أو أدنى سعر)
-    function pointFrom(event, type) {
+    function pointFrom(event) {
       if (!chart || !main) return null;
       const rect = box.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top;
       if (y < 0 || y > chart.panes()[0].getHeight()) return null;
@@ -1140,8 +1494,7 @@
       // بعد آخر شمعة: لا شمعة يلتصق بها المغناطيس، فالنقطة حيث المؤشر
       if (index > lastIndex()) return { time: timeAt(index), price, logical: index, snapped: false };
       const b = data[index];
-      const prices = state.type !== 'candles' ? [b.close] : type === 'fib' ? [b.high, b.low] : [b.open, b.high, b.low, b.close];
-      const snapped = nearestPrice(prices, value => main.priceToCoordinate(value), y, state.magnet);
+      const snapped = nearestPrice(state.type === 'candles' ? [b.open, b.high, b.low, b.close] : [b.close], value => main.priceToCoordinate(value), y, state.magnet);
       return { time: b.time, price: snapped ?? price, logical: index, snapped: snapped != null };
     }
     let press = null;
@@ -1188,7 +1541,7 @@
     }
     box.addEventListener('pointerdown', event => {
       if (!state.tool || event.button !== 0) return;
-      const point = pointFrom(event, state.tool); if (!point) return;
+      const point = pointFrom(event); if (!point) return;
       event.preventDefault();
       press = { x: event.clientX, y: event.clientY, point };
       if (SINGLE_CLICK_TOOLS.includes(state.tool)) return;
@@ -1200,7 +1553,7 @@
     });
     box.addEventListener('pointermove', event => {
       if (!state.tool) return;
-      const point = pointFrom(event, state.tool);
+      const point = pointFrom(event);
       hover = point;
       if (point && pending && preview) preview.b = point;
       if (point && pending2 && preview) preview.off = chanOffsetAt(pending2.a, pending2.b, point);
@@ -1338,7 +1691,7 @@
         if (point) { d.off = point.price - (drag.part === 'offA' ? d.a : d.b).price; hover = point; }
       } else {
         // طرف الرسم يتبع المؤشر، ويلتصق بالمغناطيس إن كان مفعّلًا
-        const point = pointFrom(event, d.type);
+        const point = pointFrom(event);
         if (point) { d[drag.part] = { time: point.time, price: point.price }; if (d.type === 'hray') d.b = { ...d.a }; hover = point; }
       }
       drag.moved = true;
@@ -1357,15 +1710,13 @@
     function applyCrosshair() {
       if (!chart || !LWC) return;
       const snapping = state.magnet === 'strong' && (state.tool || (drag && drag.part !== 'body'));
-      // الفيبوناتشي يلتصق بالذيل فقط، وMagnetOHLC يلتصق بالافتتاح والإغلاق أيضًا فيضلّل؛ المقبض يبيّن نقطة الالتصاق
-      const fibSnap = state.tool === 'fib' || (drag?.orig?.type === 'fib');
-      chart.applyOptions({ crosshair: { mode: snapping && !fibSnap ? (state.type === 'candles' ? LWC.CrosshairMode.MagnetOHLC : LWC.CrosshairMode.Magnet) : LWC.CrosshairMode.Normal } });
+      chart.applyOptions({ crosshair: { mode: snapping ? (state.type === 'candles' ? LWC.CrosshairMode.MagnetOHLC : LWC.CrosshairMode.Magnet) : LWC.CrosshairMode.Normal } });
     }
     box.addEventListener('pointerup', event => {
       if (!state.tool || !press) return;
       const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6;
       if (SINGLE_CLICK_TOOLS.includes(state.tool)) { if (!moved) placeAt(press.point); }
-      else if (pending && moved) { const point = pointFrom(event, state.tool) ?? preview?.b; if (point) finish(point); }
+      else if (pending && moved) { const point = pointFrom(event) ?? preview?.b; if (point) finish(point); }
       press = null;
     });
     // الضغط على خط مؤشر (أو داخل لوحته) يحدده فتظهر أزراره، والضغط في مكان آخر يلغي التحديد
@@ -1499,7 +1850,7 @@
       if (j !== i) { record(before); saveDrawings(symbol, drawings); }
       selected = j; paintDrawings();
     }
-    const VIS_LABELS = { d: 'الأيام', w: 'الأسابيع', m: 'الأشهر' };
+    const VIS_LABELS = { ...Object.fromEntries(INTERVALS), d: 'الأيام', w: 'الأسابيع', m: 'الأشهر' };
     function moreItems() {
       const d = drawings[selected]; if (!d) return '';
       const last = selected === drawings.length - 1, first = selected === 0;
@@ -1736,6 +2087,7 @@
       const bar = panel.querySelector('.cc-favbar'); if (!bar) return;
       bar.innerHTML = state.fav.map(tool => `<button type="button" data-tool="${tool}" aria-pressed="${state.tool === tool}" aria-label="${esc(TOOLS.find(([t]) => t === tool)?.[1])}" title="${esc(TOOLS.find(([t]) => t === tool)?.[1])}">${ICONS[tool]}</button>`).join('');
       bar.hidden = !state.favBar || !state.fav.length;
+      panel.querySelector('.cc-main').classList.toggle('cc-with-favorites', !bar.hidden);
     }
     function closeFlyout() {
       flyout.hidden = true; flyout.dataset.kind = '';
@@ -1745,7 +2097,7 @@
       if (!flyout.hidden && flyout.dataset.kind === kind) { closeFlyout(); return; }
       const row = (attr, id, on, inner) => `<button type="button" role="menuitemcheckbox" data-${attr}="${id}" aria-pressed="${on}">${inner}</button>`;
       flyout.innerHTML = kind.startsWith('grp:') ? groupMenu(kind.slice(4)) : kind === 'trash' ? trashMenu() : kind === 'magnet'
-        ? `<b>المغناطيس</b>${MAGNETS.map(([id, t]) => row('magnet', id, state.magnet === id, `<span>${t}<small>${id === 'weak' ? 'يلصق النقطة بأقرب سعر في الشمعة حين يقترب المؤشر منه' : id === 'strong' ? 'يلصق النقطة دائمًا بأقرب سعر (افتتاح، أعلى، أدنى، إغلاق)' : 'النقطة حيث المؤشر تمامًا'}${id !== 'off' ? '؛ وفي الفيبوناتشي بالذيل (أعلى أو أدنى سعر)' : ''}</small></span>`)).join('')}`
+        ? `<b>المغناطيس</b>${MAGNETS.map(([id, t]) => row('magnet', id, state.magnet === id, `<span>${t}<small>${id === 'weak' ? 'يلصق النقطة بأقرب سعر في الشمعة حين يقترب المؤشر منه' : id === 'strong' ? 'يلصق النقطة دائمًا بأقرب سعر (افتتاح، أعلى، أدنى، إغلاق)' : 'النقطة حيث المؤشر تمامًا'}</small></span>`)).join('')}`
         : `<b>المؤشرات الفنية</b>${INDICATORS.map(x => { const p = Object.values(indCfg[x.id].plots)[0]; return row('ind', x.id, state.ind.has(x.id), `<i style="background:${p.color || p.colors?.[0] || colors?.muted || '#9da7b2'}"></i><span>${esc(indTitle(x.id))}</span>`); }).join('')}`;
       flyout.dataset.kind = kind; flyout.hidden = false; tip.hidden = true;
       sideBar.querySelectorAll('[data-menu]').forEach(x => x.setAttribute('aria-expanded', String(x === button)));
@@ -1852,8 +2204,9 @@
     }
 
     panel.addEventListener('click', event => {
-      const b = event.target.closest('[data-home],[data-adj],[data-divmarks],[data-type],[data-interval],[data-crange],[data-ind],[data-tool],[data-tdel],[data-undo],[data-redo],[data-fibset],[data-magnet],[data-reset],[data-full],[data-cursor],[data-menu],[data-lock],[data-hide],[data-search],[data-fav],[data-stay],[data-favbar]'); if (!b) return;
+      const b = event.target.closest('[data-trade],[data-home],[data-adj],[data-divmarks],[data-type],[data-interval],[data-crange],[data-ind],[data-tool],[data-tdel],[data-undo],[data-redo],[data-fibset],[data-magnet],[data-reset],[data-full],[data-cursor],[data-menu],[data-lock],[data-hide],[data-search],[data-fav],[data-stay],[data-favbar]'); if (!b) return;
       if (b.hasAttribute('data-search')) { openSearch(searchPop.hidden); return; }
+      if (b.dataset.trade) { PF?.openTicket(symbol, b.dataset.trade); return; }
       if (b.hasAttribute('data-home')) { show(home.symbol); return; }
       if (!chart) return;
       if (b.dataset.menu) { openFlyout(b.dataset.menu, b); return; }
@@ -1880,7 +2233,7 @@
       if (b.dataset.adj) { state.adj = !state.adj; b.setAttribute('aria-pressed', String(state.adj)); }
       if (b.dataset.divmarks) { state.divMarks = !state.divMarks; b.setAttribute('aria-pressed', String(state.divMarks)); }
       if (b.dataset.type) state.type = b.dataset.type;
-      if (b.dataset.interval) { state.interval = b.dataset.interval; state.range = DEFAULT_RANGE[state.interval]; keep = false; }
+      if (b.dataset.interval) { chooseInterval(b.dataset.interval); return; }
       if (b.dataset.crange) { state.range = b.dataset.crange; keep = false; }
       if (b.dataset.ind) { if (state.ind.has(b.dataset.ind)) state.ind.delete(b.dataset.ind); else state.ind.add(b.dataset.ind); }
       for (const [attr, key] of [['type', 'type'], ['interval', 'interval'], ['crange', 'range']]) panel.querySelectorAll(`[data-${attr}]`).forEach(x => x.setAttribute('aria-pressed', String(x.dataset[attr] === state[key])));
@@ -1890,132 +2243,19 @@
       build(keep);
     });
 
-
-    // ---- المحفظة الافتراضية: خط متوسط شرائك على الشارت + أزرار الشراء والبيع (للأسهم المتاحة فقط)
-    function drawAvg() {
-      if (!main) return;
-      try { if (avgLine) { main.removePriceLine(avgLine); avgLine = null; } } catch { avgLine = null; }
-      const h = window.Portfolio?.holding?.(symbol);
-      if (h?.avg > 0) avgLine = main.createPriceLine({ price: h.avg, color: '#f59e0b', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: `متوسط شرائك · ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(h.shares)} سهم` });
-      // الأوامر المعلّقة (حد سعر) خطوط منقطة على الشارت
-      for (const l of orderLines) { try { main.removePriceLine(l); } catch { /* ignore */ } }
-      orderLines = [];
-      const P = window.Portfolio;
-      if (P) for (const o of P.openOrders(P.load(), String(symbol))) orderLines.push(main.createPriceLine({ price: o.limit, color: o.side === 'buy' ? '#2bb673' : '#e5484d', lineWidth: 1, lineStyle: 1, axisLabelVisible: true, title: `${o.side === 'buy' ? 'شراء' : 'بيع'} معلّق ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(o.qty)}` }));
-    }
-    const onPortfolio = () => drawAvg();
-    window.addEventListener('portfolio:change', onPortfolio);
-    window.Portfolio?.canTrade(String(symbol)).then(ok => { const b = panel.querySelector('[data-pf-btns]'); if (ok && b) b.hidden = false; });
-
-    // ---- شمعة لحظية: آخر شمعة تتحرك مع سعر Nasdaq الحي (LiveQuotes / worker) أثناء الجلسة العادية،
-    // وبعد الإغلاق تُستبدل بشمعة الجلسة المكتملة من TradingView. تُعاد حسابات المؤشرات كل 30 ثانية أو عند شمعة جديدة.
-    const wallOf = ms => { const iso = new Date(ms).toISOString(); return { date: iso.slice(0, 10), minutes: +iso.slice(11, 13) * 60 + +iso.slice(14, 16) }; };
-    let finalDay = null, finalKey = ''; // يوم ثُبّتت شمعته من TradingView بعد الإغلاق: لا تحركه صفقات ناسداك بعد ذلك
-    // يدمج شمعة جلسة اليوم s في raw. final: شمعة مكتملة (TradingView) تحل محل شمعة اليوم كاملة.
-    // يعيد 'added' أو 'updated' أو null (لم يتغير شيء)
-    function mergeSession(s, final = false) {
-      if (!raw.length || !(s?.close > 0) || !s.date) return null;
-      // شمعة رسمية (إغلاق Nasdaq المجمّع) لا يغيّرها السعر الحي: بعد الإغلاق قد يعيد ناسداك سعرًا قديمًا أو من منصاته وحدها
-      if (file.officialThrough && s.date <= file.officialThrough) return null;
-      let { open, high, low, close } = s;
-      const key = final && [s.date, open, high, low, close, s.volume].join();
-      if (final && key === finalKey) return null; // لم تتغير شمعة TradingView منذ آخر طلب
-      if (!final) {
-        if (s.date === finalDay) return null;
-        // سعر الإغلاق والحجم من يوم آخر غير يوم الصفقات (ناسداك يعيد أحيانًا بيانات الجلسة السابقة): لا يُخلط بشمعة اليوم
-        const quoteDay = window.LiveQuotes?.dateOf?.(s);
-        if (quoteDay && quoteDay !== s.date) return null;
-        // صفقات الجلسة العادية (9:30 – 16:00) هي المرجع: نطاق اليوم عند ناسداك قد يحوي صفقات شاذة
-        // (NVDA في 24 نوفمبر 2026: أعلى 230.26 وأدنى 125 والجلسة كلها بين 150.60 و159.80)
-        const px = (s.ticks || []).filter(([ms]) => { const w = wallOf(ms); return w.date === s.date && w.minutes >= 570 && w.minutes <= 960; }).map(t => t[1]);
-        if (!px.length) return null; // ما قبل السوق: لا شمعة لليوم قبل أول صفقة في الجلسة العادية
-        const hi = Math.max(...px), lo = Math.min(...px);
-        if (!(close <= hi * 1.01 && close >= lo * 0.99)) close = px.at(-1);
-        high = Math.max(hi, close, high > 0 && high <= hi * 1.01 ? high : -Infinity);
-        low = Math.min(lo, close, low > 0 && low >= lo * 0.99 ? low : Infinity);
-        open = open > 0 ? open : px[0];
-        // شمعة TradingView المتأخرة 15 دقيقة لنفس الجلسة: افتتاحها مزاد الافتتاح الرسمي (أول صفقة عند ناسداك تختلف عنه،
-        // TSLA في 25 نوفمبر 2026: 364.55 بدل 370.515)، ونطاقها مجمّع من كل المنصات فلا تفوته قمة أو قاع
-        const tv = s.tv;
-        if (tv?.date === s.date && [tv.open, tv.high, tv.low].every(x => x > 0)) {
-          open = tv.open; high = Math.max(high, tv.high); low = Math.min(low, tv.low);
-          if (!(s.volume > 0) && tv.volume > 0) s = { ...s, volume: tv.volume };
-        }
-      }
-      const volume = s.volume > 0 ? Math.round(s.volume) : null;
-      const last = raw.at(-1);
-      let result = 'updated';
-      if (s.date === last.time) {
-        if (final) Object.assign(last, { open, high, low, close });
-        else { last.close = close; last.high = Math.max(last.high, high); last.low = Math.min(last.low, low); }
-        if (volume) last.volume = volume;
-      } else if (s.date > last.time) {
-        raw = [...raw, { time: s.date, open: open ?? last.close, high, low, close, volume: volume || 0 }];
-        result = 'added';
-      } else return null;
-      if (final) { finalDay = s.date; finalKey = key; }
-      return result;
-    }
-    // لون خط الإغلاق الأخير في وضع الخط: أخضر إن أغلقت آخر فترة فوق إغلاق التي قبلها، وأحمر إن أغلقت دونه
-    function paintLastLine() {
-      if (!main || state.type === 'candles') return;
-      const last = data.at(-1), prev = data.at(-2);
-      if (last) main.applyOptions({ priceLineColor: prev && last.close < prev.close ? colors.down : colors.up });
-    }
-    function applyLive(s, final = false) {
-      if (!chart || !main) return;
-      const result = mergeSession(s, final);
-      if (!result) return;
-      const busy = pending || pending2 || state.tool;
-      if (result === 'added' || final || (!busy && Date.now() - lastBuildAt > 30000)) { build(true); }
-      else {
-        daily = state.adj ? adjustDividends(raw, dividends) : raw;
-        data = group(daily, state.interval);
-        const b = data.at(-1);
-        if (!b) return;
-        try {
-          main.update(state.type === 'candles' ? { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close } : { time: b.time, value: b.close });
-        paintLastLine();
-          if (volSeries) volSeries.update({ time: b.time, value: b.volume, color: (b.close >= b.open ? plotColor('vol', 'up') : plotColor('vol', 'down')) + '66' });
-        } catch { /* الشارت يُعاد بناؤه */ }
-      }
-      const badge = panel.querySelector('.cc-live');
-      if (badge) {
-        badge.hidden = final;
-        badge.title = `آخر سعر ${f2.format(raw.at(-1).close)} · ${s.time || ''}`;
-      }
-    }
-    // خارج الجلسة العادية: شمعة TradingView المكتملة (لا أسعار ما قبل السوق وما بعده). أثناءها: الـ Worker
-    // أثناء الجلسة: صفقات الـ Worker للإغلاق الحي، ومعها شمعة TradingView المتأخرة للافتتاح والنطاق (تُحفظ 60 ثانية في live.js)
-    const liveSource = lq => lq.isRegularHours()
-      ? (lq.enabled ? Promise.all([lq.session(symbol), lq.sessionBar?.(symbol).catch(() => null) ?? null]).then(([s, tv]) => [s && { ...s, tv }, false]) : null)
-      : lq.sessionBar?.(symbol).then(s => [s, true]) ?? null;
-    function startLive() {
-      const lq = window.LiveQuotes;
-      if (!lq) return;
-      clock?.insertAdjacentHTML('beforebegin', '<span class="cc-live" hidden style="color:var(--green,#2bb673);font-size:11px;font-weight:700;margin-inline-end:8px">● لحظي</span>');
-      const tick = async () => {
-        if (liveBusy || document.hidden || !panel.isConnected) return;
-        liveBusy = true;
-        try { const r = await liveSource(lq); if (r) applyLive(r[0], r[1]); } finally { liveBusy = false; }
-      };
-      const loop = () => { liveTimer = setTimeout(async () => { await tick(); if (panel.isConnected) loop(); }, lq.isRegularHours() ? 1500 : 60000); };
-      tick(); loop();
-    }
     const theme = new MutationObserver(() => { if (!chart) return; colors = palette(panel); build(true); });
-    current = { destroy({ keepFull = false } = {}) { if (isFull() && !keepFull) setFull(false); document.removeEventListener('fullscreenchange', onFullscreenChange); theme.disconnect(); resizeWatch.disconnect(); clearTimeout(liveTimer); window.removeEventListener('portfolio:change', onPortfolio); chart?.remove(); chart = null; } };
-    const firstLive = window.LiveQuotes ? liveSource(window.LiveQuotes) : null; // يبدأ مع تحميل المكتبة
-    loadLib().then(async lib => {
-      LWC = lib; colors = palette(panel);
-      // شمعة اليوم تدخل أول رسم (ننتظر أول رد حتى 6 ثوانٍ) فلا تظهر آخر شمعة أمس ثم تتغير
-      if (firstLive) {
-        const r = await Promise.race([firstLive.catch(() => null), new Promise(resolve => setTimeout(() => resolve(null), 6000))]);
-        if (!panel.isConnected) return;
-        if (r) mergeSession(r[0], r[1]);
-      }
+    current = { destroy({ keepFull = false } = {}) {
+      disposed = true; cancelAnimationFrame(extendFrame); controller?.abort(); clearInterval(heartbeat); clearTimeout(pollTimer); clearTimeout(officialTimer);
+      document.removeEventListener('visibilitychange', resume);
+      if (isFull() && !keepFull) setFull(false); document.removeEventListener('fullscreenchange', onFullscreenChange); theme.disconnect(); resizeWatch.disconnect(); window.removeEventListener('portfolio:change', onPortfolio); window.removeEventListener('storage', onPortfolioStorage); chart?.remove(); chart = null; } };
+    Promise.all([loadLib(), loadPortfolio()]).then(([lib, pf]) => {
+      if (disposed || !box.isConnected) return;
+      LWC = lib; colors = palette(panel); PF = pf; renderTrade();
       setTool(null);
       build(false);
-      startLive();
+      document.addEventListener('visibilitychange', resume);
+      chooseInterval(preferred);
+      refreshOfficial();
       if (keepFull) setFull(true);
       try { if (sessionStorage.getItem(chartPrefix + 'cc-full')) { sessionStorage.removeItem(chartPrefix + 'cc-full'); setFull(true); } } catch { /* ignore */ }
       theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -2023,5 +2263,5 @@
   }
 
   // الحسابات مكشوفة للاختبارات
-  window.CompanyChart = { mount, load: loadCandleFile, indexEntry: INDEX_ENTRY, calc: { joinCandles, adjustDividends, group, sma, ema, rma, wma, maOf, bollinger, rsi, macd, fibLevels, FIB_DEFAULT, nearestPrice, IND_DEFAULT, mergeInd, indParams, srcOf, histColorIndex, crosshairDate, norm, searchStocks, rangeLabel, addPeriods, periodsBetween } };
+  window.CompanyChart = { mount, load: loadCandleFile, portfolio: loadPortfolio, indexEntry: INDEX_ENTRY, calc: { minuteSpan, minuteScale, minuteWindow, joinCandles, adjustDividends, dividendFactors, group, sma, ema, rma, wma, maOf, bollinger, rsi, macd, fibLevels, FIB_DEFAULT, nearestPrice, IND_DEFAULT, mergeInd, indParams, srcOf, histColorIndex, crosshairDate, norm, searchStocks, rangeLabel, addPeriods, periodsBetween, futurePeriods } };
 })();

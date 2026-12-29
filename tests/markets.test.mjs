@@ -11,7 +11,7 @@ for (const [id, source] of Object.entries(roots)) {
   const target = 'site/' + id;
   const other = id === 'sa' ? 'us' : 'sa';
   test(id + ' keeps every JSON file byte for byte', () => {
-    const json = readdirSync(source,{recursive:true}).filter(f => f.endsWith('.json') && !/^(worker|scripts|tests)\//.test(f));
+    const json = readdirSync(source,{recursive:true}).filter(f => f.endsWith('.json') && !f.startsWith('.') && !/^(worker|scripts|tests)\//.test(f));
     assert.ok(json.length > 200);
     for (const file of json) assert.ok(readFileSync(join(source,file)).equals(readFileSync(join(target,file))), file);
   });
