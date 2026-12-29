@@ -26,9 +26,23 @@ const data = JSON.parse(readFileSync(new URL('data.json', ROOT), 'utf8'));
 const official = new Map(), sectorOf = new Map();
 for (const sec of data.sectors) for (const s of sec.stocks) { official.set(s.symbol, s); sectorOf.set(s.symbol, sec.name); }
 
+// The live snapshot has no closing price for comparison. Always trim forming
+// candles from both the stock and the benchmark before calculating signals.
+const intraday = data.priceSource?.mode === 'delayed';
+async function settledHistory(symbol) {
+  const f = await readCandles(OHLC_DIR, symbol);
+  if (!f?.officialThrough) return null;
+  const end = f.d.findLastIndex(day => day <= f.officialThrough) + 1;
+  if (!end) return null;
+  if (end < f.d.length) {
+    for (const key of ['d','o','h','l','c','v']) f[key] = f[key].slice(0,end);
+  }
+  return f;
+}
+
 const stocks = [];
 for (const symbol of official.keys()) {
-  const f = await readCandles(OHLC_DIR, symbol);
+  const f = await settledHistory(symbol);
   if (!f || f.d.length < 2) continue;
   const est = new Set(f.est || []), flags = new Set((f.flags || []).map(x => x.date));
   stocks.push({ symbol, d: f.d, h: f.h, l: f.l, c: f.c, v: f.v, est: f.d.map(x => est.has(x)), flag: f.d.map(x => flags.has(x)), val: f.d.map((_, i) => f.c[i] * f.v[i]) });
@@ -36,7 +50,7 @@ for (const symbol of official.keys()) {
 
 const newest = stocks.map(s => s.d.at(-1)).sort().at(-1);
 const publishedDate = data.priceSource?.officialDate || null;
-const meta = { valid: true, dataDate: newest, officialDate: publishedDate, lagging: !!publishedDate && publishedDate > newest, generatedAt: new Date().toISOString(), universe: official.size, scanned: 0, minScore: MIN_SCORE, dividendMin: DIVIDEND_MIN, minAvgValue: MIN_AVG_VALUE, excluded: {}, reasonInvalid: null };
+const meta = { valid: true, intraday, dataDate: newest, officialDate: publishedDate, lagging: !!publishedDate && publishedDate > newest, generatedAt: new Date().toISOString(), universe: official.size, scanned: 0, minScore: MIN_SCORE, dividendMin: DIVIDEND_MIN, minAvgValue: MIN_AVG_VALUE, excluded: {}, reasonInvalid: null };
 const keys = Object.fromEntries(KEY_IDS.map(id => [id, KEY_LABELS[id]]));
 
 const publish = payload => {
@@ -52,7 +66,7 @@ if (!newest || (publishedDate && newest > publishedDate)) {
   process.exit(0);
 }
 
-const indexFile = await readCandles(OHLC_DIR, INDEX_SYMBOL);
+const indexFile = await settledHistory(INDEX_SYMBOL);
 // مفتاح السوق يُحسب حتى تاريخ الفحص نفسه: شموع المؤشر قد تسبق شموع الأسهم بجلسة
 const indexUpTo = (indexFile?.d ?? []).filter(d => d <= newest).length;
 const market = marketKey(indexFile?.c?.slice(0, indexUpTo));
@@ -68,7 +82,8 @@ for (const s of stocks) {
   if (o?.suspended) { skip('suspended', s.symbol); continue; }
   if (s.d[i] !== newest) { skip('stale', s.symbol); continue; }
   // تحقق السعر ممكن فقط حين يكون تاريخ data.json هو تاريخ الشموع نفسه
-  if (!meta.lagging && (o?.priceStatus !== 'close' || o.priceDate !== newest || !(o.price > 0) || Math.abs(o.price / s.c[i] - 1) > 0.005)) { skip('unverified', s.symbol); continue; }
+  if (intraday && (o?.priceStatus !== 'delayed' || o.priceDate !== data.asOf || o.priceDate < newest)) { skip('unverified', s.symbol); continue; }
+  if (!intraday && !meta.lagging && (o?.priceStatus !== 'close' || o.priceDate !== newest || !(o.price > 0) || Math.abs(o.price / s.c[i] - 1) > 0.005)) { skip('unverified', s.symbol); continue; }
   if (i < WARMUP) { skip('shortHistory', s.symbol); continue; }
   if (s.est[i] || s.flag[i] || count(s.flag, i - 19) > 0 || count(s.est, i - 19) > 3) { skip('dataQuality', s.symbol); continue; }
   const avgVal20 = sma(s.val, 20)[i];

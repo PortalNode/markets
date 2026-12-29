@@ -5,7 +5,7 @@
 // اختيار سهم آخر يتم من زر البحث داخل الشارت نفسه.
 (() => {
   const INDEX = { symbol: 'SPX', name: 'مؤشر S&P 500' }; // شموعه في ohlc/SPX.json
-  const SCANNER_MODULE = './scanner/scanner-ui.mjs?v=sc-us-20261119';
+  const SCANNER_MODULE = './scanner/scanner-ui.mjs?v=wasl-settled-1';
   const TABS = ['chart', 'scanner', 'watch'];
   const status = document.getElementById('ta-status');
   const panel = document.getElementById('ta-chart');
