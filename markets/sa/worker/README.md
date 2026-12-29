@@ -7,7 +7,7 @@
 1. أنشئ حسابًا مجانيًا في Cloudflare، ثم من مجلد المشروع:
 
    ```bash
-   cd worker
+   cd markets/sa/worker
    ```
 
    ```bash
@@ -32,12 +32,12 @@
    npx wrangler deploy
    ```
 
-   سيظهر رابط مثل `https://saudi-sectors-ai.<اسمك>.workers.dev`.
+   سيظهر رابط مثل `https://portalnode-markets-sa-ai.<اسمك>.workers.dev`.
 
 5. ضع الرابط في `dist/ai-config.js`:
 
    ```js
-   window.AI_ENDPOINT = 'https://saudi-sectors-ai.<اسمك>.workers.dev';
+   window.AI_ENDPOINT = 'https://portalnode-markets-sa-ai.<اسمك>.workers.dev';
    ```
 
    ثم ارفع التعديل إلى main.

@@ -1,6 +1,6 @@
 // Market timestamps are Unix seconds. Only calendar calculations use the Riyadh offset.
 (() => {
-  const endpoint = 'https://saudi-sectors-charts.aaltaleedi42.workers.dev/bars';
+  const endpoint = 'https://portalnode-markets-sa-charts.aaltaleedi42.workers.dev/bars';
   const steps = { '1m':60, '5m':300, '15m':900, '1h':3600, '4h':14400 };
   const local = t => new Date((t + 10800) * 1000).toISOString();
   const day = t => typeof t === 'number' ? local(t).slice(0,10) : t;

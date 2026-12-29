@@ -70,7 +70,7 @@ export default {
       .filter(m => (m?.role === 'user' || m?.role === 'assistant') && typeof m.content === 'string')
       .map(m => ({ role: m.role, content: m.content.slice(0, 2500) }));
 
-    const site = (env.SITE_URL || 'https://portalnode.github.io/saudi-sectors/').replace(/\/?$/, '/');
+    const site = (env.SITE_URL || 'https://portalnode.github.io/markets/sa/').replace(/\/?$/, '/');
     const load = async name => { const r = await fetch(`${site}ai/${name}.json`, { cf: { cacheTtl: 600, cacheEverything: true } }); return r.ok ? r.json() : null; };
     const pack = await load(scope === 'portfolio' ? 'market' : scope === 'market' ? 'market' : scope === 'sector' ? `sector-${id}` : id);
     if (!pack) return json({ error: 'لا توجد بيانات لهذا الاختيار.' }, 404, cors);

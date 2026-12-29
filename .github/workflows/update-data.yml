@@ -4,7 +4,9 @@ name: US market · Prices and financials
 # الشموع اليومية: أول دورة بعد الإغلاق تدمج جلسة اليوم (سريعة)، والدورات التالية لا تفعل شيئًا. يمكن تشغيله يدويًا أيضًا.
 on:
   schedule:
-    - cron: '*/15 13-23 * * 1-5'
+    # Keep four slots per hour away from the top of the hour.
+    - cron: '7,37 13-23 * * 1-5'
+    - cron: '22,52 13-23 * * 1-5'
   workflow_dispatch:
 
 permissions:

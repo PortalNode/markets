@@ -36,7 +36,19 @@ npm start
 
 ⁧يعتمد النشر على الفرع ⁦main⁩ ومسارات ⁦GitHub Actions⁩. يرفع مسار النشر مجلد ⁦site⁩ فقط. لا ترفع مجلدات المصادر كصفحات عامة. تدير مهام التحديث كل سوق في مجلده، ثم تطلب نشر السوقين معًا من آخر نسخة للفرع. يتطلب التحديث صلاحية كتابة المحتوى وتشغيل المهام في المستودع. ⁩
 
-⁧إذا فُعّل وسيط المحلل السعودي مستقبلًا، اضبط ⁦SITE_URL⁩ على ⁦https://portalnode.github.io/markets/sa/⁩ وراجع ⁦ALLOWED_ORIGINS⁩. إعداد ⁦AI_ENDPOINT⁩ الموروث فارغ.⁩
+## استقلال الموقع
+
+⁧تنشر مهام ⁦GitHub Actions⁩ من مستودع ⁦PortalNode/markets⁩ وحده. تجلب كل مهمة البيانات من مزوديها مباشرة وتكتب في مجلد السوق المحدد. يقرأ الموقع قيمة التداول من ⁦TradingView⁩ كل دقيقة عند فتح الصفحة، ويعتمد الإجمالي السعودي الرسمي عند توفره.⁩
+
+⁧خدمات ⁦Cloudflare⁩ الثلاث التالية خاصة بوَصْل. يجب إبقاؤها مفعّلة للأسعار والشارت. أوامر إعادة نشرها من جذر المستودع هي⁩
+
+```sh
+wrangler deploy --config quote-worker/wrangler.toml
+wrangler deploy --config markets/sa/worker/chart/wrangler.toml
+wrangler deploy --config markets/us/worker/chart/wrangler.toml
+```
+
+⁧أسماؤها بالترتيب ⁦portalnode-markets-quotes⁩ و⁦portalnode-markets-sa-charts⁩ و⁦portalnode-markets-us-charts⁩. يعمل المحلل السعودي المحلي دون وسيط خارجي، وتبقى إعدادات ⁦AI_ENDPOINT⁩ فارغة إلى حين تفعيل خدمة اختيارية.⁩
 
 ## النسختان المرجعيتان
 

@@ -41,6 +41,7 @@ function integrate(path, code, page) {
     .replace('</head>', brandHead+'\n</head>')
     .replace(/(<script (?:type="module" )?src="(?:app|live|comparison-page|portfolio(?:-page|-store)?|company-quote|company-chart|ta-watchlist)\.js)(?:\?[^"]*)?"/g,'$1?v=chart-prices-2"')
     .replace('</head>', '<script src="../market-prices.js?v=2" data-market="'+code+'"></script>\n</head>')
+    .replace(/src="chart-feed\.js(?:\?[^"]*)?"/g, 'src="chart-feed.js?v=wasl-charts-1"')
     .replace(heading, (_, open) => open + brandLink + makeSwitch(code, page) + '</h1>')
     .replace('</head>', '  <link rel="stylesheet" href="../markets.css?v=wasl1">\n  <script src="../markets.js?v=wasl1" defer></script>\n</head>');
   // Some builds rely on the remote intraday feed.

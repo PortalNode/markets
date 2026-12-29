@@ -12,7 +12,7 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-SITE = os.environ.get("SAUDI_SECTORS_URL", "https://portalnode.github.io/saudi-sectors/").rstrip("/") + "/"
+SITE = os.environ.get("SAUDI_SECTORS_URL", "https://portalnode.github.io/markets/sa/").rstrip("/") + "/"
 LOCAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist")
 CACHE_TTL = 600  # seconds
 

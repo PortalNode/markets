@@ -1,7 +1,7 @@
 # Saudi chart feed
 
-The independent `saudi-sectors-charts` Worker serves read-only Saudi candles from Yahoo Finance.
-Deploy from the repository root with `wrangler deploy --config worker/chart/wrangler.toml`.
+The independent `portalnode-markets-sa-charts` Worker serves read-only Saudi candles from Yahoo Finance.
+Deploy from the repository root with `wrangler deploy --config markets/sa/worker/chart/wrangler.toml`.
 The configured origin is PortalNode GitHub Pages. A localhost origin is also accepted for preview.
 No API keys, KV namespaces or scheduled triggers are required.
 

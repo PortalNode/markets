@@ -165,7 +165,7 @@ export default {
     try {
       if (url.pathname === '/quotes') return await quotes(url);
       if (url.pathname === '/session') return await session(url);
-      if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'us-halal-live', endpoints: ['/quotes?symbols=', '/session?symbol='] });
+      if (url.pathname === '/' || url.pathname === '/health') return json({ ok: true, service: 'portalnode-markets-us-nasdaq', endpoints: ['/quotes?symbols=', '/session?symbol='] });
       return json({ error: 'not found' }, 404);
     } catch (error) {
       return json({ error: String(error?.message || error) }, 502);

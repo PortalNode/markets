@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UA = {"User-Agent": "us-halal-sectors-builder/1.0 (educational project; github.com/PortalNode/us-halal-sectors)"}
+UA = {"User-Agent": "portalnode-markets-builder/1.0 (educational project; github.com/PortalNode/markets)"}
 SPARQL = "https://query.wikidata.org/sparql"
 NYSE, NASDAQ = "wd:Q13677", "wd:Q82059"
 
