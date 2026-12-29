@@ -39,8 +39,8 @@ function integrate(path, code, page) {
     .replace(/<title>([^<]*)<\/title>/, (_, title) => '<title>وَصْل | ' + (page==='index.html' ? labels[code] : title) + '</title>')
     .replace(/[ \t]*<link rel="(?:manifest|icon|apple-touch-icon)"[^>]*>\n?/g,'')
     .replace('</head>', brandHead+'\n</head>')
-    .replace(/(<script (?:type="module" )?src="(?:app|live|comparison-page|portfolio(?:-page|-store)?|company-quote|company-chart|ta-watchlist)\.js)(?:\?[^"]*)?"/g,'$1?v=chart-prices-1"')
-    .replace('</head>', '<script src="../market-prices.js?v=1" data-market="'+code+'"></script>\n</head>')
+    .replace(/(<script (?:type="module" )?src="(?:app|live|comparison-page|portfolio(?:-page|-store)?|company-quote|company-chart|ta-watchlist)\.js)(?:\?[^"]*)?"/g,'$1?v=chart-prices-2"')
+    .replace('</head>', '<script src="../market-prices.js?v=2" data-market="'+code+'"></script>\n</head>')
     .replace(heading, (_, open) => open + brandLink + makeSwitch(code, page) + '</h1>')
     .replace('</head>', '  <link rel="stylesheet" href="../markets.css?v=wasl1">\n  <script src="../markets.js?v=wasl1" defer></script>\n</head>');
   // Some builds rely on the remote intraday feed.

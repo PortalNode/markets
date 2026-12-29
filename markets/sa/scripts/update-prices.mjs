@@ -82,13 +82,16 @@ async function delayedQuotes() {  const found = new Map();
     });
     let payload;
     try {
-      try { payload = await scan([...TV_COLUMNS, 'change_abs', 'volume']); }
+      try { payload = await scan([...TV_COLUMNS, 'change_abs', 'volume', 'Value.Traded']); }
       catch (error) {
         console.warn(`Optional TV fields rejected: ${error.message}; retrying dated base fields.`);
         // Preserve performance when only ranges fail. If performance also fails,
         // date/currency/update mode remain mandatory and missing returns stay null.
-        try { payload = await scan(TV_COLUMNS.slice(0, 10)); }
-        catch { payload = await scan(TV_COLUMNS.slice(0, 6)); }
+        try { payload = await scan([...TV_COLUMNS, 'change_abs', 'volume']); }
+        catch {
+          try { payload = await scan(TV_COLUMNS.slice(0, 10)); }
+          catch { payload = await scan(TV_COLUMNS.slice(0, 6)); }
+        }
       }
       for (const row of payload?.data || []) {
         const symbol = String(row.s).replace(/^TADAWUL:/, '');
@@ -97,6 +100,8 @@ async function delayedQuotes() {  const found = new Map();
         if (!quote) continue;
         quote.pointChange = Number.isFinite(row.d?.[12]) ? row.d[12] : null;
         quote.volume = Number.isFinite(row.d?.[13]) && row.d[13] >= 0 ? row.d[13] : null;
+        const value = row.d?.[14];
+        quote.tradedValue = Number.isFinite(value) && value >= 0 ? value : null;
         found.set(symbol, quote);
       }
     } catch (error) { console.warn(`TV batch unavailable: ${error.message}`); }
@@ -181,6 +186,16 @@ if (indexQuote && indexQuote.source === 'Saudi Exchange') {
 } else {
   data.marketSummary = { value: null, day: null, pointChange: null, turnover: null, date: null,
     source: null, mode: 'unavailable', isIntraday: false, updatedAt: checkedAt };
+}
+// Same stock universe and daily field as the Saudi page. Exclude the index,
+// stale sessions and incomplete responses. The exchange report always wins.
+if (data.marketSummary.turnover == null && data.marketSummary.mode === 'delayed') {
+  const values = [...selected.values()].filter(q => q?.date === targetDate && Number.isFinite(q.tradedValue));
+  const total = values.reduce((sum,q) => sum + q.tradedValue, 0);
+  if (values.length >= stocks.length * 0.9 && total > 0) {
+    Object.assign(data.marketSummary, {turnover:round(total), turnoverSource:'TradingView',
+      turnoverEstimated:true, turnoverStocks:values.length, turnoverUpdatedAt:checkedAt});
+  }
 }
 // During the session the official pages may be unreachable; keep the traded
 // value moving with the market using a clearly labelled estimate from

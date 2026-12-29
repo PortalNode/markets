@@ -67,7 +67,8 @@ globalThis.fetch = async (address, options = {}) => {
     if (process.env.MOCK_REJECT_52 === '1' && body.columns.includes('price_52_week_low')) return new Response('unsupported',{status:400});
     const rows = (body.symbols?.tickers || []).map(ticker => {
       const symbol = ticker.split(':')[1], x = values[symbol] || {close:100,ytd:2,low:90,high:110};
-      const fields = {close:x.close,change:0,change_abs:0,currency:process.env.MOCK_BAD_CURRENCY==='1'&&symbol==='1005'?'USD':'SAR',
+      const fields = {'Value.Traded':process.env.MOCK_VALUE==='1'?x.close*8.25:null,
+        close:x.close,change:0,change_abs:0,currency:process.env.MOCK_BAD_CURRENCY==='1'&&symbol==='1005'?'USD':'SAR',
         time:process.env.MOCK_OLD_DATE==='1'?1793689200:1793775600,update_mode:'delayed_streaming_900',market_cap_basic:x.close*1e6,
         'Perf.YTD':x.ytd,'Perf.3M':1,'Perf.6M':2,'Perf.Y':3,price_52_week_low:x.low,price_52_week_high:x.high};
       return {s:ticker,d:body.columns.map(column=>fields[column]??null)};
@@ -122,6 +123,23 @@ test('dated fallback refreshes prices, preserves compatible ranges and clears in
     assert.ok(stocks.every(stock => stock.priceSource === 'TradingView'));
     assert.ok(stocks.every(stock => stock.tradedValue == null), 'undated aggregator turnover must not be attached to the dated snapshot');
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+test('delayed traded values survive the closing gap and yield to the exchange report',async()=>{
+  const root = await sandbox();
+  try {
+    execute(root,'update-prices.mjs',[],{MOCK_VALUE:'1'});
+    let data=await dataAt(root);
+    assert.equal(data.marketSummary.turnover,1113.75);
+    assert.equal(data.marketSummary.turnoverStocks,5);
+    assert.equal(data.marketSummary.turnoverEstimated,true);
+    assert.equal(data.sectors[0].stocks[0].tradedValue,412.5);
+    execute(root,'update-prices.mjs',[],{MOCK_VALUE:'1',MOCK_OFFICIAL:'1'});
+    data=await dataAt(root);
+    assert.equal(data.marketSummary.turnover,10000);
+    assert.equal(data.marketSummary.turnoverEstimated,false);
+    assert.equal(data.marketSummary.turnoverSource,'Saudi Exchange');
+    assert.equal(data.sectors[0].stocks[0].tradedValue,10000);
+  } finally {await rm(root,{recursive:true,force:true});}
 });
 test('official completed same-day report wins and has an unmixed index summary', async () => {
   const root = await sandbox();

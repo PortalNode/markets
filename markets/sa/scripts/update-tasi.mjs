@@ -25,14 +25,20 @@ const force = process.argv.includes('--force');
 const data = JSON.parse(await readFile(new URL('data.json', DIST), 'utf8'));
 const officialDate = data.priceSource?.officialDate || null;
 const stored = await readCandles(DIR, TASI_SYMBOL);
-if (!force && officialDate && stored?.officialThrough === officialDate && stored.d.at(-1) === officialDate) {
+// A missing report must not turn a forming bar into an archived close.
+if (!officialDate || officialDate < stored?.officialThrough) {
+  console.log('No newer verified exchange date; keeping the existing TASI archive.');
+  process.exit(0);
+}
+if (!force && stored?.officialThrough === officialDate && stored.d.at(-1) === officialDate) {
   console.log(`TASI candles already cover the official close of ${officialDate}; nothing to do.`);
   process.exit(0);
 }
 
 const { bars: fetched, dropped } = await fetchTasiBars();
 // Only sessions the exchange has closed: TradingView's bar for a session still running is not a close.
-const bars = officialDate ? fetched.filter(bar => bar.d <= officialDate) : fetched;
+const bars = fetched.filter(bar => bar.d <= officialDate);
+if (bars.at(-1)?.d !== officialDate) throw new Error('TASI feed has not reached the official session yet');
 checkTasiBars(bars, { previous: stored });
 
 // The exchange's own index close (data.json, dd.mm.yyyy) must equal the last candle's close.
@@ -43,6 +49,5 @@ if (summary.mode === 'close' && summaryDate && `${summaryDate[3]}-${summaryDate[
   throw new Error(`last candle ${last.d} closes at ${last.c}, the exchange's index close is ${summary.value}`);
 }
 
-const official = officialDate && last.d === officialDate ? officialDate : null;
-const written = await writeCandles(DIR, tasiFile(bars, official));
-console.log(`TASI: ${bars.length} candles ${bars[0].d} → ${last.d}${dropped ? `, ${dropped} invalid rows dropped` : ''}; ${written} files written${official ? '' : '; official close not in the candles yet'}.`);
+const written = await writeCandles(DIR, tasiFile(bars, officialDate));
+console.log(`TASI: ${bars.length} candles ${bars[0].d} → ${last.d}; ${written} files written`);

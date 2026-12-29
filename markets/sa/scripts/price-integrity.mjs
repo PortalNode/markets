@@ -148,7 +148,7 @@ export function applyQuote(stock, quote, performance, checkedAt) {
   if (!quote) {
     stock.priceStatus = 'unavailable';
     stock.price = stock.day = stock.marketCap = stock.pe = stock.pb = null;
-    stock.tradedValue = stock.volume = null;
+    stock.tradedValue = stock.tradedValueSource = stock.volume = null;
     stock.priceDate = stock.priceTimestamp = null;
     delete stock.priceSource;
   } else {

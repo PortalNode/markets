@@ -6,10 +6,13 @@ import {normalize,saBar} from '../quote-worker/index.mjs';
 
 const source=readFileSync('site/market-prices.js','utf8');
 const time=Date.parse('2026-03-03T15:05:00Z')/1000;
-function stream(market, closes, quotes) {
+function stream(market, closes, quotes, scan) {
   const window={};
   const document={currentScript:{dataset:{market}},addEventListener(){}};
-  const fetch=async url=>({ok:true,json:async()=>url==='chart-closes.json'?{market,closes}:{market,quotes}});
+  const fetch=async (url,options)=>{
+    if(url.startsWith('https://scanner.tradingview.com/')) return scan(url,JSON.parse(options.body));
+    return {ok:true,json:async()=>url==='chart-closes.json'?{market,closes}:{market,quotes}};
+  };
   vm.runInNewContext(source,{window,document,fetch,AbortSignal,console,setTimeout,clearTimeout});
   return window.MarketPrices;
 }
@@ -65,6 +68,46 @@ for (const [market,ticker,index,other] of [['sa','2222','TASI','AAPL'],['us','AA
     assert.equal(s.get(ticker).price,106);
     assert.equal(s.apply({...stock,suspended:true}),false);
     assert.equal(s.apply({...stock,priceDate:'2026-03-04'}),false);
+  });
+  test(market+' turnover follows the dated stock list without replacing chart quotes',async()=>{
+    const sym=market==='us'?'NASDAQ:'+ticker:'TADAWUL:'+ticker;
+    const currency=market==='us'?'USD':'SAR', foreign=market==='us'?'SAR':'USD';
+    const scanMarket=market==='us'?'america':'ksa';
+    let request, attempts=0;
+    let rows=[{s:sym,d:[time,currency,370.25]},{s:'TADAWUL:TASI',d:[time,'SAR',8000]},
+      {s:'SP:SPX',d:[time,'USD',4000]}, {s:'NYSE:'+ticker,d:[time,currency,6000]}];
+    const s=stream(market,{},[{symbol:ticker,asOf:time,price:110,volume:9},{symbol:index,asOf:time,price:204}],(url,body)=>{
+      if(++attempts===1) throw Error("temporary network failure");
+      request={url,body};
+      return {ok:true,json:async()=>({data:rows})};
+    });
+    const stock={symbol:ticker,tvSymbol:sym,price:101,priceDate:'2026-03-02',tradedValue:88};
+    const snap={asOf:'2026-03-02',priceSource:{},sectors:[{stocks:[stock]}],
+      marketSummary:{turnover:88,date:'02.03.2026',turnoverSource:'Saudi Exchange'}};
+    await s.quotes([ticker]);
+    s.applySnapshot(snap);
+    assert.equal(stock.tradedValue,null);
+    assert.equal(snap.marketSummary.turnover,null);
+    await s.refreshTurnover(snap);
+    s.applySnapshot(snap);
+    assert.equal(attempts,2);
+    assert.equal(request.url,'https://scanner.tradingview.com/'+scanMarket+'/scan');
+    assert.deepEqual(request.body.symbols.tickers,[sym]);
+    assert.deepEqual(request.body.columns,['time','currency','Value.Traded']);
+    assert.equal(snap.marketSummary.turnover,370.25);
+    assert.equal(snap.marketSummary.turnoverEstimated,true);
+    assert.equal(stock.tradedValue,370.25);
+    assert.equal(stock.price,110);
+    assert.equal(stock.volume,9);
+    for(const invalid of [[time,foreign,123],[time,currency,null],[time-86400,currency,100]]){
+      rows=[{s:sym,d:invalid}];
+      await s.refreshTurnover(snap);
+      s.applySnapshot(snap);
+      assert.equal(snap.marketSummary.turnover,370.25);
+    }
+    Object.assign(snap.marketSummary,{turnover:444,turnoverSource:'Saudi Exchange'});
+    s.applySnapshot(snap);
+    assert.equal(snap.marketSummary.turnover,444);
   });
   test(market+' last-minute or extended-hours prints never replace a settled close',async()=>{
     const s=stream(market,{[ticker]:['2026-03-03',101,100]},[{symbol:ticker,asOf:time,price:105}]);

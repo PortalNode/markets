@@ -101,6 +101,10 @@
     const settled = q.status==='Closed';
     if(!settled && stock.priceDate===q.date && ['official_close','close'].includes(stock.priceStatus)) return false;
     const changed = q.date!==stock.priceDate || q.price!==stock.price;
+    if (stock.priceDate!==q.date) {
+      stock.tradedValue = stock.tradedValueSource = null;
+      stock.volume = null;
+    }
     stock.price = q.price;
     stock.priceDate = q.date;
     stock.priceStatus = settled ? (us?'close':'official_close') : 'delayed';
@@ -126,6 +130,82 @@
     if(source==='إغلاق الشارت' || ['official_close','close'].includes(stock.priceStatus)) return 'إغلاق الجلسة · '+stamp;
     return 'آخر سعر منشور · '+stamp+(source?' · ⁦'+source+'⁩':'');
   }
+  // TradingView reports session values, not last-trade timestamps. The chart
+  // stream remains the sole owner of prices, changes and volumes.
+  let turnover = null, loadingTurnover = false;
+  async function scanTurnover(tickers){
+    const scanner=us?'america':'ksa';
+    const body=JSON.stringify({symbols:{tickers,query:{types:[]}},columns:['time','currency','Value.Traded']});
+    for(let attempt=0;attempt<2;attempt++){
+      if(attempt) await new Promise(resolve=>setTimeout(resolve,1000));
+      if(document.hidden) break;
+      try{
+        const res=await fetch('https://scanner.tradingview.com/'+scanner+'/scan',{
+          method:'POST',cache:'no-store',signal:AbortSignal.timeout(9000),
+          headers:{'Content-Type':'text/plain;charset=UTF-8',Accept:'application/json'},body
+        });
+        if(res.ok) return (await res.json()).data || [];
+        if(res.status<500) break;
+      }catch{ /* Retry a transient network failure once. */ }
+    }
+    return [];
+  }
+  async function refreshTurnover(snapshot){
+    const today=dates.format(new Date());
+    if(loadingTurnover || document.hidden ||
+       (snapshot.priceSource?.mode==='close' && snapshot.asOf>=today)) return;
+    const listings=new Map();
+    for(const stock of snapshot.sectors.flatMap(s=>s.stocks)){
+      const symbol=String(stock.symbol);
+      if(!valid(symbol) || symbol===index || stock.suspended) continue;
+      const ticker=us?stock.tvSymbol:'TADAWUL:'+symbol;
+      if(us && !['NASDAQ:'+symbol,'NYSE:'+symbol,'AMEX:'+symbol].includes(ticker)) continue;
+      listings.set(ticker,symbol);
+    }
+    if(!listings.size) return;
+    loadingTurnover=true;
+    try{
+      const rows=await scanTurnover([...listings.keys()]);
+      const sessions=new Map();
+      for(const row of rows){
+        const symbol=listings.get(row.s);
+        const [time,currency,value]=row.d || [];
+        if(!symbol || currency!==(us?'USD':'SAR') || !Number.isInteger(time) ||
+            time<=0 || time>Date.now()/1000 || !Number.isFinite(value) || value<0) continue;
+        const date=iso(time);
+        if(date<snapshot.asOf || date<turnover?.date) continue;
+        if(!sessions.has(date)) sessions.set(date,new Map());
+        sessions.get(date).set(symbol,value);
+      }
+      const date=[...sessions.keys()].sort().at(-1), amounts=sessions.get(date);
+      if(!amounts || amounts.size<listings.size*0.9 || ![...amounts.values()].some(n=>n>0)) return;
+      turnover={date,amounts,checkedAt:new Date().toISOString()};
+      notify();
+    }catch{ /* Keep the last same-session figures until the next scheduled poll. */ }
+    finally{loadingTurnover=false;}
+  }
+  function applyTurnover(data){
+    const m=data.marketSummary;
+    if(!turnover || !m || m.mode==='close' || m.turnoverSource==='Saudi Exchange') return;
+    const {date,amounts,checkedAt}=turnover;
+    if(data.asOf!==date || (m.date!==date && m.date!==dot(date)) ||
+       (m.turnover!=null && m.turnoverUpdatedAt>checkedAt)) return;
+    const stocks=data.sectors.flatMap(s=>s.stocks);
+    let total=0,count=0;
+    for(const stock of stocks){
+      const amount=amounts.get(String(stock.symbol));
+      if(amount==null || stock.suspended || stock.priceDate!==date) continue;
+      total+=amount; count++;
+    }
+    if(!total || count<stocks.filter(stock=>!stock.suspended).length*0.9) return;
+    for(const stock of stocks){
+      if(stock.priceDate!==date || stock.suspended || stock.priceStatus==='official_close') continue;
+      stock.tradedValue=amounts.get(String(stock.symbol)) ?? null;
+      stock.tradedValueSource=stock.tradedValue==null?null:'TradingView';
+    }
+    Object.assign(m,{turnover:Math.round(total*100)/100,turnoverSource:'TradingView',
+      turnoverEstimated:true,turnoverStocks:count,turnoverUpdatedAt:checkedAt});
+  }
   function applySnapshot(data){
     const src=data.priceSource, summary=data.marketSummary;
     let latest='', delayed=0, missed=0, closed=0, supplemental=0;
@@ -139,6 +219,10 @@
     const q=prices.get(index);
     if(q && summary && q.date>=(summary.date?.split('.').reverse().join('-') || '')){
       const live=q.status!=='Closed';
+      if(summary.date!==dot(q.date) && summary.date!==q.date){
+        Object.assign(summary,{turnover:null,turnoverSource:null,turnoverEstimated:false,
+          turnoverStocks:0,turnoverUpdatedAt:null});
+      }
       Object.assign(summary,{value:q.price,day:q.pct,pointChange:q.change,date:dot(q.date),source:q.source,
         mode:live?'delayed':'close',isIntraday:live,updatedAt:live?new Date(q.asOf*1000).toISOString():summary.updatedAt});
     }
@@ -149,6 +233,7 @@
         observedDate:latest,delayMinutes:null,officialSymbols:closed,warning:missed?'تظهر آخر أسعار منشورة لبعض الرموز غير المتاحة من الشارت.':null});
       if(!delayed) src.officialDate=latest;
     }
+    applyTurnover(data);
     data.chartStatus = offline ? 'تعذّر الاتصال بمصدر الشارت. تظهر آخر أسعار متاحة.' :
       q?.asOf && q.date===latest ? 'وقت سعر المؤشر ⁦'+times.format(new Date(q.asOf*1000))+'⁩ بتوقيت '+(us?'نيويورك':'الرياض')+'.' : '';
   }
@@ -168,5 +253,5 @@
     const q={symbol,price:row[4],volume:row[5],asOf:snapshot.asOf,prev:previous};
     if(tick(q)){ channel?.postMessage([q]); notify(); }
   }
-  window.MarketPrices = {watch,quotes,apply,applySnapshot,label,chart,session,get:s=>prices.get(String(s)),get offline(){return offline;}};
+  window.MarketPrices = {watch,quotes,apply,applySnapshot,refreshTurnover,label,chart,session,get:s=>prices.get(String(s)),get offline(){return offline;}};
 })();

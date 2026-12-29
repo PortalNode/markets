@@ -197,7 +197,11 @@ function paintMarketSummary(){
     const cls=typeof trend==='number'?(trend>0?'up':trend<0?'down':'flat'):'';
     const estimatedMark=item.estimated&&item.value!=='—'?' <small>(تقديري)</small>':'';
     const itemSource=item.percent?providerLabel(m.performanceSource):item.source?providerLabel(item.source):source;
-    const title=item.label.startsWith('الشركات')||item.label==='دون تغيير'?`محسوب من بيانات أسهم الجدول · ${providerLabel(data.priceSource?.provider)} · ${snapshotLabel()}`:`المصدر: ${itemSource} · ${item.percent?'تاريخ بيانات الأداء':'تاريخ المؤشر'}: ${item.percent?m.performanceDate||'غير متاح':date||'غير متاح'}${item.estimated?' · تقدير من أحجام الأسهم المتأخرة ويُستبدل بالقيمة النهائية عند الإغلاق':''}${item.label==='القيمة المتداولة'?' · مجموع قيمة تداول الشركات المعروضة':''}`;
+    let title=item.label.startsWith('الشركات')||item.label==='دون تغيير'?`محسوب من بيانات أسهم الجدول · ${providerLabel(data.priceSource?.provider)} · ${snapshotLabel()}`:`المصدر: ${itemSource} · ${item.percent?'تاريخ بيانات الأداء':'تاريخ المؤشر'}: ${item.percent?m.performanceDate||'غير متاح':date||'غير متاح'}${item.estimated?' · تقدير من بيانات الأسهم المتأخرة':''}${item.label==='القيمة المتداولة'?' · مجموع قيمة تداول الشركات المعروضة':''}`;
+    if(item.label==='القيمة المتداولة' && m.turnoverUpdatedAt){
+      const at=checkedLabel(m.turnoverUpdatedAt);
+      title+=` · آخر فحص للقيمة ⁦${at}⁩ · ⁦${m.turnoverStocks}⁩ شركة`;
+    }
     return `<div class="market-card" title="${escapeHtml(title)}"><span>${item.label}</span><strong class="${cls}">${display}${estimatedMark}</strong></div>`;
   });
   const indexLogo='<img class="co-logo co-logo-md market-group-logo" src="logos/SPX.svg" alt="" width="32" height="32" decoding="async" onerror="this.remove()">';
@@ -305,6 +309,8 @@ async function refreshPrices(){
     priceRefreshError='';
     if(globalThis.MarketPrices){
       MarketPrices.applySnapshot(data);
+      // Refresh traded values on the original one-minute timer, independently of prices.
+      MarketPrices.refreshTurnover(data);
       if(initial) MarketPrices.watch(()=>{
         MarketPrices.applySnapshot(data);
         const scrolls=[...document.querySelectorAll('.table-wrap')].map(w=>w.scrollLeft);

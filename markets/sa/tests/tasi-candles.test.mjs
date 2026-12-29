@@ -69,6 +69,7 @@ test('the chart file has the columns every stock file has', () => {
 test('the stored TASI file holds every session since 2010 and ends on the exchange close', async () => {
   const file = await readCandles(new URL('ohlc/', dist), 'TASI');
   assert.equal(file.symbol, 'TASI');
+  assert.equal(file.officialThrough,file.d.at(-1),'TASI history must end on a confirmed session');
   assert.ok(file.d[0] <= '2010-01-15', `starts ${file.d[0]}`);
   assert.ok(file.d.length > 4000, `${file.d.length} candles`);
   assert.equal(checkTasiBars(file.d.map((d, i) => ({ d, o: file.o[i], h: file.h[i], l: file.l[i], c: file.c[i], v: file.v[i] }))), true);
