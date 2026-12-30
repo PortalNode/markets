@@ -10,10 +10,15 @@ const keys = {sa:'saudi-sectors-',us:'us-halal-'};
 for (const [id, source] of Object.entries(roots)) {
   const target = 'site/' + id;
   const other = id === 'sa' ? 'us' : 'sa';
-  test(id + ' keeps every JSON file byte for byte', () => {
+  test(id + ' keeps each original JSON snapshot byte for byte, with derived views separate', () => {
     const json = readdirSync(source,{recursive:true}).filter(f => f.endsWith('.json') && !f.startsWith('.') && !/^(worker|scripts|tests)\//.test(f));
     assert.ok(json.length > 200);
-    for (const file of json) assert.ok(readFileSync(join(source,file)).equals(readFileSync(join(target,file))), file);
+    for (const file of json) {
+      if(id==='sa'&&file.startsWith('ai/')){assert.ok(existsSync(join(target,file)));continue;} // Rebuilt from the merged snapshots.
+      const derived=id==='sa'&&/(-financials|-statements|^financial-map|^data)\.json$/.test(file);
+      const original=join(target,derived?'archive':'',file);
+      assert.ok(readFileSync(join(source,file)).equals(readFileSync(original)),file);
+    }
   });
   test(id + ' has only its own symbols, portfolio, watchlist and favorites', () => {
     const symbols = JSON.parse(text(target+'/data.json')).sectors.flatMap(s=>s.stocks.map(stock=>String(stock.symbol)));

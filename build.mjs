@@ -53,7 +53,7 @@ function integrate(path, code, page) {
     ? html.replace('<html ', '<html data-intraday="remote" ') : html);
 }
 
-execFileSync(process.execPath, ['scripts/build-ai-packs.mjs'], { cwd: 'markets/sa', stdio: 'inherit' });
+
 const stage = mkdtempSync('.site-build-');
 cpSync('shared', stage, { recursive: true });
 const sectorPages = readdirSync(markets.sa).filter(p => p.endsWith('.html') && !pages.includes(p) && p !== 'ai-analyst.html').map(p => p.slice(0, -5));
@@ -68,6 +68,18 @@ for (const [code, source] of Object.entries(markets)) {
     const path = join(dest, file.name);
     cpSync(join(source, file.name), path, { recursive: true });
     if (file.name.endsWith('.html')) integrate(path, code, file.name);
+  }
+  if(code==='sa'){
+    for (const name of readdirSync(dest).filter(f=>/(-financials|-statements|^financial-map|^data)\.json$/.test(f)))
+      cpSync(join(dest,name),join(dest,'archive',name));
+    execFileSync('python3',['-B','markets/sa/scripts/results.py','--out',dest],{stdio:'inherit'});
+    execFileSync(process.execPath,['markets/sa/scripts/build-ai-packs.mjs'],{env:{...process.env,WASL_SA_STAGE:dest},stdio:'inherit'});
+    for(const f of readdirSync(dest).filter(f=>/\.(m?js|html)$/.test(f))){
+      const path=join(dest,f);
+      const original=readFileSync(path,'utf8');
+      const updated=original.replace(/((?:[a-z-]+-metrics|[a-z-]+-quarterly|quarterly-periods|latest-results|sector-results-page|app|comparison-page|company-quote|main|[a-z-]+)\.(?:m?js|css))\?v=[a-zA-Z0-9._-]+/g,(tag,file)=>file==='chart-feed.js'||file==='market-prices.js'?tag:file+'?v=sa-results-1');
+      if(updated!==original)writeFileSync(path,updated);
+    }
   }
   // A compact index of settled chart closes keeps all screens on the same session.
   const closes = {};

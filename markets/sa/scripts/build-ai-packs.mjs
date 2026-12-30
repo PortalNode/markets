@@ -531,7 +531,7 @@ export function buildMarketPack(market, groups, { tasiLine, tasiTech, calendar }
 }
 
 function main() {
-  const dist = new URL('../dist/', import.meta.url);
+  const dist = process.env.WASL_SA_STAGE ? new URL(process.env.WASL_SA_STAGE+'/', 'file://'+process.cwd()+'/') : new URL('../dist/', import.meta.url);
   const readJSON = name => {
     const file = new URL(name, dist);
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;

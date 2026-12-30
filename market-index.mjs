@@ -21,6 +21,15 @@ export function marketIndex(root,id,data,closes) {
         report(c.symbol,q?.[0]||y?.year?.toString(),q?.[1]||y?.values,file.split('-quarterly-financials')[0].replace('-financials.json','')+'.html');
       }
     }
+    const filings=read('results-status.json');
+    if(filings.asOf)dates.push(filings.asOf);
+    for(const [symbol,filing] of Object.entries(filings.companies)){
+      const old=reports[symbol];
+      if(!old||filing.key<old.period)continue;
+      const previous=old.digest;
+      report(symbol,filing.key,[filing.id,filing.end,previous],old.page);
+      Object.assign(reports[symbol],{announced:filing.t,filing:filing.id,end:filing.end});
+    }
     const recent=read('announcements/latest.json').items;
     for(const item of recent) events.push(item);
     for (const symbol of listed) {
@@ -55,5 +64,10 @@ export function marketIndex(root,id,data,closes) {
   const summary={market:id,filingsThrough,asOf:data.asOf,checkedAt:data.priceSource?.checkedAt,
     chartDate:closes[sa?'TASI':'SPX']?.[0],financialDate:dates.sort().at(-1),levelDate:signals.meta.dataDate,
     reports,levels,announcements};
+  if(sa){
+    const results=read('results-status.json');
+    summary.disclosures={count:results.count,applied:Object.keys(results.companies).length,
+      matched:Object.values(results.companies).filter(r=>r.matched).length,review:results.review};
+  }
   writeFileSync(join(root,'market-index.json'),JSON.stringify(summary));
 }

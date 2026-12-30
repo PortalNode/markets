@@ -74,6 +74,8 @@ export function withMargins(values, spec = DEFAULT_PERIOD_SPEC) {
 }
 
 export function sumQuarters(company, year, count, spec = DEFAULT_PERIOD_SPEC) {
+  const disclosed=company?.cumulative?.[year+'Q'+count];
+  if(disclosed)return withMargins(disclosed,spec);
   const quarters = [];
   for (let quarter = 1; quarter <= count; quarter += 1) {
     const values = company.quarters?.[`${year}Q${quarter}`];
@@ -118,8 +120,8 @@ function formatValue(value, unit) {
   const display = unit === 'percent' ? value * 100 : value;
   return `<span class="num${value < 0 ? ' down' : ''}">${formatter.format(display)}${unit === 'percent' ? '%' : ''}</span>`;
 }
-function formatChange(current, previous) {
-  const value = annualChange(current, previous);
+function formatChange(current, previous, announced) {
+  const value = announced ?? annualChange(current, previous);
   if (value === null) return '<span class="missing" title="لا يمكن حساب التغير">—</span>';
   const zero = Math.abs(value) < 0.005;
   return `<span class="num ${zero ? 'flat' : value > 0 ? 'up' : 'down'}">${!zero && value > 0 ? '+' : ''}${formatter.format(zero ? 0 : value)}%</span>`;
@@ -154,7 +156,7 @@ export function renderPeriodTable(company, columns, { sequential = false, captio
       const suffix = metric.unit === 'sar' ? ' (ريال)' : metric.unit === 'percent' ? ' (%)' : ' (مليون ريال)';
       const cells = columns.map((column, index) => {
         const value = column.values?.[metric.key] ?? null;
-        const change = !hasChangeCell(index) ? '' : withChanges ? `<td class="annual-change">${formatChange(value, reference(index, metric.key))}</td>` : '<td class="annual-change annual-change-spacer" aria-hidden="true"></td>';
+        const change = !hasChangeCell(index) ? '' : withChanges ? `<td class="annual-change">${formatChange(value, reference(index, metric.key), column.changes?.[metric.key])}</td>` : '<td class="annual-change annual-change-spacer" aria-hidden="true"></td>';
         return `${change}<td>${formatValue(value, metric.unit)}</td>`;
       }).join('');
       return `<tr data-metric="${metric.key}"><th scope="row" class="annual-label">${escapeHtml(metric.label + suffix)}</th>${cells}</tr>`;

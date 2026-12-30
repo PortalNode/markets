@@ -50,7 +50,10 @@ export function buildCurrentBankPE(annualBanks, priceData, financialMap = null, 
     const snapshot = financialMap?.snapshot;
     const record = !ambiguous && snapshot && Object.hasOwn(snapshot, bank.symbol)
       ? snapshot[bank.symbol] : null;
-    if (record && validPeriod(record.period, now)) {
+    const filing=!ambiguous&&financialMap?.announced?.[bank.symbol];
+    if(filing&&validPeriod(filing.end,now)&&Number.isFinite(filing.eps)){
+      eps=filing.eps;epsKind='معلنة';epsSource='تداول السعودية';epsPeriod=filing.end;epsDateKind='disclosure';
+    }else if (record && validPeriod(record.period, now)) {
       const recurring = safeNumber(record.recurring);
       const reported = safeNumber(record.reported);
       eps = recurring ?? reported;

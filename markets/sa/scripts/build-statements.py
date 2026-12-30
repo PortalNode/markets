@@ -22,7 +22,7 @@ from statements_items import ITEMS, sector_type  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 PAGES_DIR = CACHE / "pages"
-YEARS = [2021, 2022, 2023, 2024, 2025]
+YEARS = list(range(2021, dt.date.today().year + 2))
 N_QUARTERS = 4
 UNIT = 1_000_000  # مليون ريال
 TOLERANCE = 0.005
@@ -83,6 +83,9 @@ class Fiscal:
 
 def fiscal_for(symbol, files):
     """السنة المالية من ملف الأرباع في الموقع إن وُجدت، وإلا من تواريخ الملفات السنوية."""
+    rule = json.loads((ROOT / "scripts/fiscal-years.json").read_text()).get(symbol)
+    if rule:
+        return Fiscal(rule["endMonth"], rule.get("byStart", False))
     for path in DIST.glob("*-quarterly-financials.json"):
         data = json.loads(path.read_text(encoding="utf-8"))
         for c in data.get("companies", []):
@@ -561,7 +564,7 @@ def main(argv):
                          f"{' (ناقص ' + '، '.join(gaps) + ')' if gaps else ''}، أرباع {'، '.join(data['quarters'])}؛ تحقق {c.checked} قيمة، اختلاف {c.mismatched}")
             lines += [f"    - {n}" for n in data["notes"]]
         dataset = {
-            "schemaVersion": 1, "sector": sector, "unit": "مليون ريال", "type": stype, "years": YEARS,
+            "schemaVersion": 1, "sector": sector, "unit": "مليون ريال", "type": stype, "years": sorted({y for r in rows for y in r.get("years", [])}),
             "source": {"name": "ملفات XBRL الرسمية — السوق المالية السعودية (تداول)", "checkedWith": "جداول الملخص في صفحة الشركة على موقع تداول", "builtAt": dt.date.today().isoformat()},
             "items": {stmt: [{k: v for k, v in i.items() if k in ("key", "label", "group", "total", "calc_label", "unit", "computed")} | ({"computed": True} if "calc" in i else {}) for i in items[stmt]] for stmt in ("bs", "cf")},
             "companies": [{k: v for k, v in r.items() if k != "notes"} | ({"notes": r["notes"]} if r.get("notes") else {}) for r in rows],

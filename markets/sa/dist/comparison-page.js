@@ -648,3 +648,5 @@ const fail = e => { $('cx-results').hidden = true; $('cx-empty').hidden = false;
 const wanted = readHash();
 chosenPeriod = state.period;
 loadSector(state.sector, wanted).catch(fail);
+
+window.addEventListener('wasl:results',()=>{cache.clear();location.reload();});

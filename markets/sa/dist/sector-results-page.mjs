@@ -1,6 +1,6 @@
 import { loadMarketCaps, sortByMarketCap } from './market-cap-order.mjs?v=mcap-order-20261115';
 import { escapeHtml, PERIODS, QUARTER_NAMES, MONTH_NAMES, buildPeriodColumns, sumQuarters, chartCompanyFor, renderPeriodTable, quarterLabel, validateQuarterly, isCalendarYear, monthRange, periodRange } from './quarterly-periods.mjs?v=quarterly-20261115';
-import { latestYearToDateColumns, setLatestResults } from './latest-results.mjs?v=latest-ytd-20261116';
+import { latestYearToDateColumns, setLatestResults, showFiling } from './latest-results.mjs?v=latest-ytd-20261116';
 
 /**
  * Drives a sector results page (annual table + bar chart) and, when
@@ -33,7 +33,7 @@ export function initSectorResultsPage({ slug, sectorName, metrics, charts, versi
   }
   function syncPeriodControls(latestKey) {
     const badge = $('panel').querySelector('.bank-period');
-    if (!quarterly) return;
+    if (!quarterly) {if(badge)badge.textContent='السنوات المتاحة '+annualRange();return;}
     for (const button of $('period').querySelectorAll('[data-period]')) button.setAttribute('aria-pressed', String(button.dataset.period === period));
     for (const button of $('quarter').querySelectorAll('[data-quarter]')) button.setAttribute('aria-pressed', String(button.dataset.quarter === quarter));
     $('quarter-group').hidden = period !== 'q';
@@ -68,8 +68,8 @@ export function initSectorResultsPage({ slug, sectorName, metrics, charts, versi
     $('title').innerHTML = `${escapeHtml(company.name)} <span class="symbol-badge">${escapeHtml(company.symbol)}</span>`;
     syncPeriodControls(quarterCompany ? Object.keys(quarterCompany.quarters).sort().at(-1) : null);
     // The key figures strip always shows the latest 3/6/9/12 months, whatever the table shows.
-    const latestColumns = quarterCompany ? latestYearToDateColumns(quarterCompany, (item, year, count) => sumQuarters(item, year, count, periodSpec)) : null;
-    setLatestResults($('panel'), latestColumns && renderPeriodTable(company, latestColumns, { caption: 'آخر النتائج', metrics: periodSpec?.metrics }));
+    const latestColumns = quarterCompany || company.filing ? latestYearToDateColumns(quarterCompany||company, (item, year, count) => sumQuarters(item, year, count, periodSpec)) : null;
+    setLatestResults($('panel'), latestColumns && renderPeriodTable(company, latestColumns, { caption: 'آخر النتائج', metrics: periodSpec?.metrics || (!quarterCompany ? metrics.METRICS : undefined) }));
     if (period === 'fy') {
       activeYears = company.years.map(record => record.year).sort((a, b) => a - b);
       chartCompany = company;
@@ -80,6 +80,7 @@ export function initSectorResultsPage({ slug, sectorName, metrics, charts, versi
       chartCompany = chartCompanyFor(company, columns);
       $('table-wrap').innerHTML = renderPeriodTable(company, columns, { sequential: period === 'q' && quarter === 'seq', caption: periodSummary(), metrics: periodSpec?.metrics });
     }
+    showFiling($('panel'),company,period,quarter);
     $('table-wrap').scrollLeft = 0;
     $('panel').hidden = false;
     activeCompany = company;
@@ -103,7 +104,7 @@ export function initSectorResultsPage({ slug, sectorName, metrics, charts, versi
   async function loadQuarterly() {
     if (!wantQuarterly) return null;
     try {
-      const response = await fetch(`${slug}-quarterly-financials.json?v=${version}`);
+      const response = await fetch(`${slug}-quarterly-financials.json?v=${version}`,{cache:'no-cache'});
       if (!response.ok) return null;
       return validateQuarterly(await response.json());
     } catch (error) {
@@ -113,7 +114,7 @@ export function initSectorResultsPage({ slug, sectorName, metrics, charts, versi
   }
   async function load() {
     try {
-      const [annualResponse, quarterlyData, caps] = await Promise.all([fetch(`${slug}-financials.json?v=${version}`), loadQuarterly(), loadMarketCaps()]);
+      const [annualResponse, quarterlyData, caps] = await Promise.all([fetch(`${slug}-financials.json?v=${version}`,{cache:'no-cache'}), loadQuarterly(), loadMarketCaps()]);
       if (!annualResponse.ok) throw new Error(`HTTP ${annualResponse.status}`);
       dataset = validateDataset(await annualResponse.json());
       // Company tabs from the largest market cap down (the cap itself is not shown).
@@ -134,5 +135,6 @@ export function initSectorResultsPage({ slug, sectorName, metrics, charts, versi
   window.addEventListener('popstate', () => { if (dataset) selectCompany(readUrlState(), true); });
   const resizeCharts = () => { if (chartCompany) charts.fit($('charts-grid'), chartCompany, activeYears); };
   if (typeof ResizeObserver === 'function') new ResizeObserver(resizeCharts).observe($('charts-grid')); else window.addEventListener('resize', resizeCharts);
+  window.addEventListener('wasl:results',load);
   load();
 }

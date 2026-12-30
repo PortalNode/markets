@@ -22,6 +22,8 @@ const pick = values => values ? Object.fromEntries(KEYS.map(key => [key, numeric
 
 /** Year-to-date sum of the first `count` quarters; null when any of those quarters is missing. */
 export function sumBankQuarters(bank, year, count) {
+  const disclosed=bank?.cumulative?.[year+'Q'+count];
+  if(disclosed)return disclosed;
   const quarters = [];
   for (let quarter = 1; quarter <= count; quarter += 1) {
     const values = bank.quarters?.[`${year}Q${quarter}`];
@@ -60,8 +62,8 @@ function formatValue(value, unit) {
   if (value === null) return '<span class="missing" title="غير متوفر في ملف النتائج الربعية">—</span>';
   return `<span class="num${value < 0 ? ' down' : ''}">${formatter.format(value)}</span>`;
 }
-function formatChange(current, previous) {
-  const value = annualChange(current, previous);
+function formatChange(current, previous, announced) {
+  const value = announced ?? annualChange(current, previous);
   if (value === null) return '<span class="missing" title="لا يمكن حساب التغير: قيمة مفقودة أو الفترة السابقة تساوي صفرًا">—</span>';
   const zero = Math.abs(value) < 0.005;
   return `<span class="num ${zero ? 'flat' : value > 0 ? 'up' : 'down'}">${!zero && value > 0 ? '+' : ''}${formatter.format(zero ? 0 : value)}%</span>`;
@@ -93,7 +95,7 @@ export function renderBankPeriodTable(bank, columns, { sequential = false, capti
     const suffix = metric.unit === 'sar' ? ' (ريال)' : ' (مليون ريال)';
     const cells = columns.map((column, index) => {
       const value = column.values?.[metric.key] ?? null;
-      const change = hasChangeCell(index) ? `<td class="annual-change">${formatChange(value, reference(index, metric.key))}</td>` : '';
+      const change = hasChangeCell(index) ? `<td class="annual-change">${formatChange(value, reference(index, metric.key), column.changes?.[metric.key])}</td>` : '';
       return `${change}<td>${formatValue(value, metric.unit)}</td>`;
     }).join('');
     return `<tr data-metric="${metric.key}"><th scope="row" class="annual-label">${escapeHtml(metric.label + suffix)}</th>${cells}</tr>`;

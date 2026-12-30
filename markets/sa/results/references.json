@@ -1,0 +1,54 @@
+{
+  "1304": {
+    "2026Q3": {
+      "end": "2026-06-30",
+      "t": "2026-08-06T15:48",
+      "id": "97349",
+      "url": "https://www.saudiexchange.sa/wps/portal/saudiexchange/newsandreports/issuer-news/issuer-announcements/issuer-announcements-details/?anId=97349&anCat=1&cs=1304&locale=ar",
+      "values": {
+        "revenue": 1571.539,
+        "grossIncome": 280.755,
+        "operatingIncome": 213.692,
+        "netProfit": 148.183,
+        "eps": 2.92,
+        "equity": 770.008
+      },
+      "previous": {
+        "revenue": 1474.62,
+        "grossIncome": 148.922,
+        "operatingIncome": 80.876,
+        "netProfit": 41.913,
+        "eps": 0.83
+      }
+    }
+  },
+  "7211": {
+    "2026Q4": {
+      "end": "2026-06-30",
+      "t": "2026-08-02T08:04",
+      "id": "4162430",
+      "url": "https://www.mubasher.info/news/sa/now/announcements/4162430/إعلان-شركة-عزم-السعودية-للاتصالات-وتقنية-المعلومات-عن-النتائج-المالية-السنوية-للسنة-المنتهية-في-30-يونيو-2026",
+      "values": {
+        "revenue": 307.363006,
+        "grossIncome": 99.879884,
+        "operatingIncome": 47.976406,
+        "netProfit": 50.989326,
+        "eps": 0.87,
+        "equity": 181.36675
+      },
+      "previous": {
+        "revenue": 253.158857,
+        "grossIncome": 73.407818,
+        "operatingIncome": 32.282909,
+        "netProfit": 37.445172,
+        "eps": 0.64
+      },
+      "changes": {
+        "revenue": 21.41,
+        "grossIncome": 36.06,
+        "operatingIncome": 48.61,
+        "netProfit": 36.17
+      }
+    }
+  }
+}

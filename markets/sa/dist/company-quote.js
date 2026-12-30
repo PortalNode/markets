@@ -37,7 +37,7 @@
     const record = financials?.[stock.symbol];
     // نفس منطق الصفحة الرئيسية: الربحية المتكررة من أرقام، ثم المعلنة، ثم ربحية ملف الأسعار
     const recurring = num(record?.recurring), reported = num(record?.reported);
-    const eps = recurring ?? reported ?? num(stock.eps);
+    const eps = num(stock.disclosedEps) ?? recurring ?? reported ?? num(stock.eps);
     const price = num(stock.price), book = num(record?.book) ?? num(stock.bookValue);
     const pe = eps > 0 && price > 0 ? price / eps : null;
     const day = num(stock.day), dir = day > 0 ? 'up' : day < 0 ? 'down' : 'flat';
@@ -46,7 +46,7 @@
     return [
       tile(`سعر ${UNIT}`, fmt(price), 'ريال', 'cq-price'),
       tile('التغير اليومي', day == null ? '—' : `${day > 0 ? '▲' : day < 0 ? '▼' : ''} ${f2.format(Math.abs(day))}%`, '', `cq-${dir}`),
-      tile(`ربح ${UNIT}`, fmt(eps), 'ريال'),
+      tile(`ربح ${UNIT}`+(stock.disclosedEps!=null?' المعلن':''), fmt(eps), 'ريال'),
       tile('مكرر الأرباح', pe == null ? (eps != null && eps <= 0 ? 'سالب' : '—') : fmt(pe), pe == null ? '' : 'مرة'),
       tile('القيمة الدفترية', fmt(book), 'ريال'),
       tile('عائد التوزيع', num(stock.dividendYield) == null ? '—' : `${f2.format(stock.dividendYield)}%`, '')

@@ -34,7 +34,7 @@ function formatChange(current, previous) {
   return `<span class="num ${trend}">${!zero && value > 0 ? '+' : ''}${formatter.format(zero ? 0 : value)}%</span>`;
 }
 export function validateDataset(data) {
-  if (data?.schemaVersion !== 1 || data.sector !== 'الفنادق و السياحة' || !Array.isArray(data.years) || JSON.stringify(data.years) !== JSON.stringify([2021, 2022, 2023, 2024, 2025]) || !Array.isArray(data.companies) || data.companies.length !== 3) throw new Error('invalid annual hotels-tourism dataset');
+  if (data?.schemaVersion !== 1 || data.sector !== 'الفنادق و السياحة' || !Array.isArray(data.years) || data.years.length < 5 || data.years.some((year,i) => year !== 2021+i) || !Array.isArray(data.companies) || data.companies.length !== 3) throw new Error('invalid annual hotels-tourism dataset');
   const symbols = new Set();
   for (const company of data.companies) {
     if (!/^\d{4}$/.test(company.symbol) || symbols.has(company.symbol) || typeof company.name !== 'string' || !Array.isArray(company.years)) throw new Error('invalid hotels-tourism company');

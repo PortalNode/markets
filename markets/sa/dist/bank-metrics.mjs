@@ -49,13 +49,13 @@ export function formatChange(current, previous) {
   return `<span class="num ${trend}">${!roundedZero && value > 0 ? '+' : ''}${formatter.format(roundedZero ? 0 : value)}%</span>`;
 }
 export function validateDataset(data) {
-  const expectedYears = [2021, 2022, 2023, 2024, 2025];
-  if (data?.schemaVersion !== 1 || JSON.stringify(data.years) !== JSON.stringify(expectedYears) || !Array.isArray(data.banks) || data.banks.length !== 10) throw new Error('invalid annual bank dataset');
+  const expectedYears = data?.years;
+  if (data?.schemaVersion !== 1 || !Array.isArray(expectedYears) || expectedYears.length < 5 || expectedYears.some((y,i)=>y!==2021+i) || !Array.isArray(data.banks) || data.banks.length !== 10) throw new Error('invalid annual bank dataset');
   const symbols = new Set();
   for (const bank of data.banks) {
-    if (!/^\d{4}$/.test(bank.symbol) || symbols.has(bank.symbol) || typeof bank.name !== 'string' || !Array.isArray(bank.years) || bank.years.length !== 5) throw new Error('invalid bank record');
+    if (!/^\d{4}$/.test(bank.symbol) || symbols.has(bank.symbol) || typeof bank.name !== 'string' || !Array.isArray(bank.years) || bank.years.length < 5) throw new Error('invalid bank record');
     symbols.add(bank.symbol);
-    if (JSON.stringify(bank.years.map(record => record.year)) !== JSON.stringify(expectedYears)) throw new Error('annual years missing or duplicated');
+    if (JSON.stringify(bank.years.map(record => record.year)) !== JSON.stringify(expectedYears.slice(0,bank.years.length))) throw new Error('annual years missing or duplicated');
     for (const record of bank.years) {
       if (record.period !== 'FY' || !record.values || typeof record.values !== 'object') throw new Error('nonannual record');
       for (const value of Object.values(record.values)) if (value !== null && numericValue(value) === null) throw new Error('nonnumeric bank value');
@@ -68,12 +68,12 @@ export function renderAnnualTable(bank, years = [2021, 2022, 2023, 2024, 2025]) 
   const value = (year, key) => records.get(year)?.[key] ?? null;
   const columns = '<col class="annual-col-label"><col class="annual-col-value">' + years.slice(1).map(() => '<col class="annual-col-change"><col class="annual-col-value">').join('');
   const header = `<tr><th scope="col" class="annual-label">البند</th><th scope="col">${years[0]}</th>${years.slice(1).map((year, index) => `<th scope="col" class="annual-change-heading" title="نسبة تغير ${year} عن ${years[index]}">نسبة التغير</th><th scope="col">${year}</th>`).join('')}</tr>`;
-  const rows = METRIC_GROUPS.map(group => `<tr class="annual-group"><th colspan="10" scope="rowgroup">${escapeHtml(group.label)}</th></tr>` + group.metrics.filter(metric => !metric.optional || years.some(year => value(year, metric.key) !== null)).map(metric => {
+  const rows = METRIC_GROUPS.map(group => `<tr class="annual-group"><th colspan="${years.length*2}" scope="rowgroup">${escapeHtml(group.label)}</th></tr>` + group.metrics.filter(metric => !metric.optional || years.some(year => value(year, metric.key) !== null)).map(metric => {
     const suffix = metric.unit === 'sar' ? ' (ريال)' : metric.unit === 'times' ? ' (مرة)' : '';
     const note = metric.note;
     const label = `<th scope="row" class="annual-label">${escapeHtml(metric.label + suffix)}${note ? `<small>${escapeHtml(note)}</small>` : ''}</th>`;
     const cells = `<td>${formatValue(value(years[0], metric.key), metric.unit)}</td>` + years.slice(1).map((year, index) => `<td class="annual-change" title="${year} مقارنة بـ ${years[index]}؛ محسوب من القيم المخزنة">${formatChange(value(year, metric.key), value(years[index], metric.key))}</td><td>${formatValue(value(year, metric.key), metric.unit)}</td>`).join('');
     return `<tr data-metric="${escapeHtml(metric.key)}">${label}${cells}</tr>`;
   }).join('')).join('');
-  return `<table class="annual-table"><caption>${escapeHtml(bank.name)} · السنوات المالية 2021–2025</caption><colgroup>${columns}</colgroup><thead>${header}</thead><tbody>${rows}</tbody></table>`;
+  return `<table class="annual-table"><caption>${escapeHtml(bank.name)} · السنوات المالية ${years[0]}–${years.at(-1)}</caption><colgroup>${columns}</colgroup><thead>${header}</thead><tbody>${rows}</tbody></table>`;
 }

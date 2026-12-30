@@ -83,6 +83,8 @@ def list_all(jar, endpoint, dfrom, dto):
     rows, page = [], 1
     while page <= 20:
         payload = list_page(jar, endpoint, dfrom, dto, page)
+        if 'announcementList' not in payload:
+            raise RuntimeError('unknown issuer list format')
         batch = payload.get('announcementList') or []
         total = int(payload.get('totalCount') or (batch[0].get('totalCount') if batch else 0) or 0)
         rows.extend(batch)
@@ -121,7 +123,11 @@ def parse_detail(html):
             lines = []
             for tr in table.find_all('tr'):
                 cells = [clean(td.get_text(' ', strip=True)) for td in tr.find_all(['td', 'th'])]
-                cells = [c for c in cells if c]
+                # Never shift last year's number into an empty current column.
+                if cells and cells[0] and len(cells)>=3:
+                    cells = [c or '—' for c in cells]
+                else:
+                    cells = [c for c in cells if c]
                 if cells:
                     lines.append(' : '.join(cells))
             table.replace_with('\n'.join(lines))
@@ -195,29 +201,43 @@ def run(days, probe):
     for row in rows:
         symbol = str(row.get('SYMBOL') or row.get('indexSymbol') or '').strip()
         ann_id = str(row.get('PRESS_REL_ID') or '').strip()
-        if symbol in symbols and ann_id and ann_id not in known:
+        if symbol in symbols and ann_id.isdigit() and ann_id not in known:
             fresh.append((symbol, ann_id, row))
             known.add(ann_id)
     log(f'{len(fresh)} new for listed companies')
-    if not fresh:
-        return
-
     changed = set()
+    if os.environ.get('RESULTS_RETRY')=='1':
+        # Repair detail outages separately. Only improve incomplete copies.
+        for sym,items in store.items():
+            for item in items:
+                if not item.get('retryDetail') or not item['id'].isdigit():continue
+                try:
+                    detail=fetch_detail(jar,DETAIL.format(id=item['id'],symbol=sym))
+                    if detail.get('body'):
+                        item['body']=detail['body']
+                        item.pop('retryDetail',None)
+                        changed.add(sym)
+                except Exception:
+                    continue
+    if not fresh and not changed:return
     for symbol, ann_id, row in fresh[:MAX_DETAILS]:
         url = DETAIL.format(id=ann_id, symbol=symbol)
         title = clean(row.get('TITLE') or row.get('SHORT_DESC') or '')
         body, when = clean(row.get('SHORT_DESC') or ''), iso(row.get('newsDateStr') or '')
+        retry=False
         try:
             detail = fetch_detail(jar, url)
             title = detail['title'] or title
             body = detail['body'] or body
             when = iso(detail['greg'], detail['time']) or when
         except Exception as exc:  # noqa: BLE001 - keep the announcement with what the list gave us
+            retry=True
             warn(f'detail {symbol}/{ann_id} failed: {exc}')
         if not when or not title:
             warn(f'skipped {symbol}/{ann_id}: missing date or title')
             continue
         store.setdefault(symbol, []).append({'id': ann_id, 't': when, 'title': title, 'body': body, 'url': url})
+        if retry and 'المالية' in title:store[symbol][-1]['retryDetail']=True
         changed.add(symbol)
         log(f'  + {symbol} {ann_id} {when} {title[:60]}')
         time.sleep(0.4)
@@ -249,6 +269,7 @@ def main():
         run(args.days, args.probe)
     except Exception as exc:  # noqa: BLE001 - a source outage must never fail the price update
         warn(f'Announcements were not updated: {exc}')
+        if os.environ.get('REQUIRE_RESULTS_FEED')=='1':return 1
 
 
 if __name__ == '__main__':

@@ -72,7 +72,7 @@ JS_FETCH = """async (u) => {
   catch (e) { return [0, String(e)]; }
 }"""
 
-_pw = {"p": None, "browser": None, "page": None, "headless": False}
+_pw = {"p": None, "browser": None, "page": None, "headless": True}
 _last = [0.0]
 
 
@@ -94,7 +94,7 @@ def page():
     if _pw["page"] is None:
         close_browser()
         p = sync_playwright().start()
-        browser = p.chromium.launch(headless=_pw["headless"])
+        browser = p.chromium.launch(headless=_pw["headless"], executable_path=os.environ.get("STATEMENTS_BROWSER"))
         ctx = browser.new_context(locale="ar-SA", viewport={"width": 1280, "height": 900})
         _pw.update({"p": p, "browser": browser, "page": ctx.new_page()})
     return _pw["page"]
@@ -142,7 +142,7 @@ def read_company_page(sym):
             return res
         last_error = res.get("error") or f"no XBRL files for {sym} (got {len(res.get('files', []))} other)"
         print(f"    محاولة {attempt}: {last_error}", flush=True)
-        if "403" in str(last_error) and _pw["headless"]:
+        if "403" in str(last_error) and _pw["headless"] and os.environ.get("STATEMENTS_SHOW_BROWSER"):
             print("    أفتح نافذة متصفح ظاهرة …", flush=True)
             _pw["headless"] = False
             _pw["page"] = None
@@ -160,6 +160,8 @@ def cached_xbrl(name):
 
 
 def download_xbrl(url):
+    if not re.fullmatch(r"https://www\.saudiexchange\.sa/Resources/XBRL_DOCS/[A-Za-z0-9_-]+\.html", url):
+        return None
     name = url.rsplit("/", 1)[-1]
     hit = cached_xbrl(name)
     if hit:
@@ -177,7 +179,7 @@ def download_xbrl(url):
             path.write_text(text, encoding="utf-8")
             return path
         print(f"    تنزيل {name}: الرد {status} (محاولة {attempt})", flush=True)
-        if status == 403 and _pw["headless"]:
+        if status == 403 and _pw["headless"] and os.environ.get("STATEMENTS_SHOW_BROWSER"):
             _pw["headless"] = False
             _pw["page"] = None
         time.sleep(3 * attempt)
@@ -198,6 +200,8 @@ def fetch_company(slug, sector, sym, name, force=False):
         if prev.get("files") and all(cached_xbrl(f["file"]) for f in prev["files"] if f.get("file")):
             return prev
     res = read_company_page(sym)
+    if not res.get("files") and not res.get("summary") and out_path.exists():
+        return {"files": [], "summary": [], "error": res.get("error") or "no fresh filings"}
     record = {"symbol": sym, "name": name, "slug": slug, "sector": sector, "pageTitle": res.get("title"),
               "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%S"), "error": res.get("error") if not res.get("files") else None,
               "summary": res.get("summary", []), "files": []}

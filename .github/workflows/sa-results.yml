@@ -1,0 +1,63 @@
+name: Saudi market · Financial disclosures
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      recover:
+        description: Re-read incomplete archived disclosures
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: sa-disclosure-writer
+  cancel-in-progress: false
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: markets/sa
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Install existing exchange reader
+        run: |
+          pip install --quiet beautifulsoup4 lxml
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/ci.tgz" https://github.com/lwthiker/curl-impersonate/releases/download/v0.6.1/curl-impersonate-v0.6.1.x86_64-linux-gnu.tar.gz
+          mkdir "$RUNNER_TEMP/reader"
+          tar xzf "$RUNNER_TEMP/ci.tgz" -C "$RUNNER_TEMP/reader"
+          echo "CURL_IMPERSONATE_BIN=$RUNNER_TEMP/reader/curl_chrome116" >> "$GITHUB_ENV"
+      - name: Check issuer announcements
+        env:
+          REQUIRE_RESULTS_FEED: '1'
+          RESULTS_RETRY: '1'
+        run: python3 -B scripts/update-announcements.py
+      - name: Recover incomplete disclosures
+        if: inputs.recover
+        run: python3 -B scripts/repair_results.py
+      - name: Normalize and validate financial periods
+        run: |
+          python3 -B scripts/results.py --record
+          if ! git diff --quiet -- dist/announcements results || test -n "$(git ls-files --others --exclude-standard dist/announcements results)"; then
+            python3 -B scripts/build-earnings-calendar.py
+          fi
+      - name: Publish only changed Saudi disclosures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add dist/announcements dist/earnings-calendar scripts/earnings-dates.json results
+          if git diff --cached --quiet; then exit 0; fi
+          git diff --cached --quiet -- ':/' ':(top,exclude)markets/sa/**' || exit 1
+          git config user.name 'wasl-results'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Record Saudi issuer disclosures and preserve prior results'
+          git fetch origin main
+          git rebase FETCH_HEAD
+          git push origin HEAD:main
+          gh workflow run deploy-pages.yml --ref main

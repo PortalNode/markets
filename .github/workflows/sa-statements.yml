@@ -1,0 +1,59 @@
+name: Saudi market · Match official statements
+on:
+  schedule:
+    - cron: '27 1,7,13,19 * * *'
+  workflow_dispatch:
+    inputs:
+      symbol:
+        description: Optional single Saudi symbol
+        type: string
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: sa-statement-check
+  cancel-in-progress: false
+jobs:
+  statements:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: markets/sa
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Select new or unverified dates
+        env:
+          SYMBOL: ${{ inputs.symbol }}
+        run: |
+          python3 -B scripts/pending_statements.py > "$RUNNER_TEMP/pending"
+          cat "$RUNNER_TEMP/pending"
+          if test -s "$RUNNER_TEMP/pending"; then echo 'PENDING=yes' >> "$GITHUB_ENV"; fi
+      - name: Match official files and exchange summaries
+        if: env.PENDING
+        run: |
+          pip install --quiet beautifulsoup4 playwright
+          python3 -m playwright install chromium --only-shell
+          export STATEMENTS_CACHE="$RUNNER_TEMP/official"
+          xargs python3 -B scripts/fetch-statements.py --force < "$RUNNER_TEMP/pending"
+          xargs python3 -B scripts/verify_results.py < "$RUNNER_TEMP/pending"
+          if ! grep -q '"file": "' "$STATEMENTS_CACHE"/pages/*.json; then
+            echo "::warning::No official files available. Retained published results."
+            exit 0
+          fi
+      - name: Preserve verified records and publish
+        if: env.PENDING
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add results/verified.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'wasl-results'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Match Saudi disclosures against exchange statements'
+          git fetch origin main
+          git rebase FETCH_HEAD
+          git push origin HEAD:main
+          gh workflow run deploy-pages.yml --ref main

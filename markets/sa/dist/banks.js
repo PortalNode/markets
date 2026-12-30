@@ -4,7 +4,7 @@ import { buildCurrentBankPE } from './bank-current-pe.mjs?v=20261105';
 import { renderCurrentPEComparison, fitCurrentPEComparison } from './bank-current-pe-chart.mjs?v=no-notes-20261116';
 import { marketCapMap, sortByMarketCap } from './market-cap-order.mjs?v=mcap-order-20261115';
 import { PERIODS, QUARTER_NAMES, quarterLabel, validateQuarterly, sumBankQuarters, buildBankPeriodColumns, renderBankPeriodTable, getBankPeriodChartOptions, renderBankPeriodChart, fitBankPeriodChart } from './bank-quarterly.mjs?v=banks-quarterly-20261115';
-import { latestYearToDateColumns, setLatestResults } from './latest-results.mjs?v=latest-ytd-20261116';
+import { latestYearToDateColumns, setLatestResults, showFiling } from './latest-results.mjs?v=latest-ytd-20261116';
 
 const element = id => document.getElementById(id);
 let dataset, activeChartBank;
@@ -26,7 +26,7 @@ function syncPeriodControls(quarterBank) {
   for (const button of element('bank-quarter-seg').querySelectorAll('[data-quarter]')) button.setAttribute('aria-pressed', String(button.dataset.quarter === quarter));
   element('bank-quarter-group').hidden = period !== 'q';
   const latest = quarterBank ? Object.keys(quarterBank.quarters).sort().at(-1) : null;
-  element('bank-period-badge').innerHTML = period !== 'fy' && latest ? `آخر ربع متاح <bdi dir="ltr">${quarterLabel(latest)}</bdi>` : 'آخر خمس سنوات في الملف <bdi>2021–2025</bdi>';
+  element('bank-period-badge').innerHTML = period !== 'fy' && latest ? `آخر ربع متاح <bdi dir="ltr">${quarterLabel(latest)}</bdi>` : `السنوات المتاحة <bdi>${dataset.years[0]}–${dataset.years.at(-1)}</bdi>`;
 }
 const checkedTime = value => {
   const date = new Date(value);
@@ -65,10 +65,10 @@ function drawSelectedChart() {
     fitBankPeriodChart(element('bank-charts-grid'), activeChartBank, periodColumns, selectedChartKey);
     return;
   }
-  element('bank-charts-context').textContent = `${activeChartBank.name} · 2021–2025 · من بيانات الملف المحفوظ`;
+  element('bank-charts-context').textContent = `${activeChartBank.name} · ${dataset.years[0]}–${dataset.years.at(-1)} · من بيانات الملف المحفوظ`;
   const option = getChartOptions(activeChartBank, dataset.years).find(item => item.key === selectedChartKey);
   element('bank-chart-selection-status').textContent = option?.available
-    ? `مقارنة ${option.label} للأعوام 2021–2025. يمكنك اختيار أي بند آخر من القائمة.`
+    ? `مقارنة ${option.label} للأعوام ${dataset.years[0]}–${dataset.years.at(-1)}. يمكنك اختيار أي بند آخر من القائمة.`
     : 'هذا البند غير متاح لهذا البنك في الملف؛ تظهر السنوات بعلامة «—» دون أرقام افتراضية.';
   element('bank-charts-grid').innerHTML = renderBankCharts(activeChartBank, dataset.years, selectedChartKey);
   fitBankCharts(element('bank-charts-grid'), activeChartBank, dataset.years);
@@ -99,6 +99,7 @@ function selectBank(symbol, replaceHistory = false) {
     periodColumns = buildBankPeriodColumns(quarterBank, period, quarter);
     element('bank-table-wrap').innerHTML = renderBankPeriodTable(bank, periodColumns, { sequential: period === 'q' && quarter === 'seq', caption: periodSummary() });
   }
+  if(typeof showFiling==='function')showFiling(element('bank-panel'),bank,period,quarter);
   element('bank-table-wrap').scrollLeft = 0;
   element('bank-table-wrap').scrollTop = 0;
   element('bank-panel').hidden = false;
@@ -106,7 +107,7 @@ function selectBank(symbol, replaceHistory = false) {
   populateChartOptions(bank);
   drawSelectedChart();
   element('bank-load-status').hidden = true; // sources are listed in the notes
-  document.title = period === 'fy' ? `${bank.name} | النتائج السنوية 2021–2025 | السوق السعودي` : `${bank.name} | ${periodSummary()} | السوق السعودي`;
+  document.title = period === 'fy' ? `${bank.name} | النتائج السنوية ${dataset.years[0]}–${dataset.years.at(-1)} | السوق السعودي` : `${bank.name} | ${periodSummary()} | السوق السعودي`;
   const url = new URL(window.location.href);
   url.searchParams.set('symbol', bank.symbol);
   if (period === 'fy') url.searchParams.delete('period'); else url.searchParams.set('period', period);
@@ -220,3 +221,5 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) refreshCurrentPE();
 });
 load();
+
+globalThis.addEventListener?.('wasl:results',load);

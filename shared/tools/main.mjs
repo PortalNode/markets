@@ -86,6 +86,17 @@ function start(id){
       ${!sa?'<p>يشمل الملخص إعلانات الأرباح والتوزيعات المرصودة. '+(meta.filingsThrough?'إفصاحات الشركات متاحة حتى '+L(meta.filingsThrough):'فهرس الإفصاحات الأمريكية الأخرى غير متاح حاليًا.')+'</p>':''}
       <button data-action="reset">بدء مقارنة جديدة من الآن</button>`;
   }
+  let monitor=null;
+  function disclosures(){
+    const d=meta?.disclosures;
+    if(!sa||!d)return '';
+    const reasons={units:'وحدة أو جدول غير مكتمل',statement:'اختلاف عن ملخص القوائم',duplicate:'إفصاح آخر للفترة نفسها',variance:'اختلاف عن السجل',missing:'بنود ناقصة',fiscal:'الفترة المالية',source:'مصدر غير مطابق',change:'نسبة غير متسقة'};
+    const when=monitor?.lastSuccess||monitor?.exchange;
+    return `<h3>إعلانات النتائج</h3><p>آخر فحص ناجح للمصدر · ${stamp(when)} · آخر مراقبة للنشر · ${stamp(monitor?.site)}</p>
+      <p>نتائج معلنة في ملخصات ${L(d.applied)} شركة، منها ${L(d.matched)} طابقت بنودها المتاحة ملخص القوائم.</p>
+      <details><summary>إفصاحات للمراجعة · ${L(d.review.length)}</summary><p>تبقى الأرقام السابقة متاحة إلى حين التحقق من الوحدة والفترة وبنود الإفصاح.</p>
+      ${d.review.map(x=>`<div class="wt-line"><a href="${esc(x.page)}?symbol=${esc(x.symbol)}">${esc(x.name)}</a><span>${L(esc(x.end))} · ${reasons[x.error]||'مراجعة البيانات'}</span><span>${L(esc(x.id))}</span></div>`).join('')}</details>`;
+  }
   function healthView(){
     return `<div class="wt-top"><h2>سلامة البيانات</h2><button data-action="check" ${loading?'disabled':''}>${loading?'جارٍ الفحص…':'إعادة الفحص'}</button></div>
     <p>آخر اتصال ناجح من هذا الجهاز بتوقيت ${sa?'الرياض':'نيويورك'}. تاريخ البيانات يوضح الجلسة أو آخر ملف متاح.</p>
@@ -93,6 +104,7 @@ function start(id){
       const h=health[k];
       return `<div class="wt-line"><strong>${title}</strong><span>${esc(h?.detail||'بانتظار الفحص')}</span><span>آخر نجاح · ${stamp(h?.at)}</span><b class="${h?.ok?'wt-gain':'wt-loss'}">${h?h.ok?'متاح':'تحتاج مراجعة':'جارٍ الفحص'}</b></div>`;
     }).join('')}
+${disclosures()}
     <p>آخر فحص لنسخة الأسعار المنشورة · ${stamp(snapshot?.priceSource?.checkedAt)}. آخر تحقق من أرشيف الشارت · ${stamp(health.chart?.archiveAt)}.</p>
     <p>يفحص «وَصْل» اتصال الأسعار وشموع المؤشر وتوفر نتائج الشركات أثناء فتح السوق. قد تكون الأسعار متأخرة.</p>`;
   }
@@ -152,6 +164,16 @@ function start(id){
     const now={at:Date.now(),prices:Object.fromEntries([...stocks].map(([s,a])=>[s,a.price])),
       reports:meta.reports,ids:events.map(a=>a.symbol+'-'+a.id)};
     delta=compare(baseline,{...now,events});latest=now;
+    if(sa&&baseline){
+      const tracked=followedNow(),sent=read('resultNotices',{});
+      const news=delta.reports.filter(({s})=>tracked.has(s)&&meta.reports[s].filing&&sent[s]!==meta.reports[s].filing
+        &&(!baseline.reports?.[s]||baseline.reports[s].filing||meta.reports[s].period>baseline.reports[s].period));
+      if(news.length){
+        for(const {s} of news)sent[s]=meta.reports[s].filing;
+        write('resultNotices',sent);
+        notice('نتائج مالية جديدة · '+news.slice(0,3).map(x=>stocks.get(x.s)?.name||x.s).join('، '),'changes',true);
+      }
+    }
     if(!write('visit',now))problem='تعذر حفظ ملخص الزيارة في هذا المتصفح.';
   }
   function tick(){
@@ -185,6 +207,9 @@ function start(id){
   async function load(){
     if(loading||document.hidden)return;
     loading=true;refresh('health');
+    if(sa)get('https://portalnode-markets-sa-results.aaltaleedi42.workers.dev/status').then(info=>{
+      monitor=info;refresh('health');
+    }).catch(()=>{});
     const [file,summary,fin,archive,bar]=await Promise.allSettled([get('data.json'),get('market-index.json'),
       get(sa?'financial-map.json':'financials.json'),get('ohlc/'+index+'.json'),
       get('https://portalnode-markets-'+id+'-charts.aaltaleedi42.workers.dev/bars?symbol='+index+'&interval=1d')]);
@@ -201,7 +226,10 @@ function start(id){
     if(stored)write('archiveAt',health.chart.archiveAt);
     status('finance',financialOK,financialOK?'نسخة النتائج · '+L(m.financialDate.slice(0,10))+' · '+L(Object.keys(m.reports).length)+' شركة':'تعذر فحص النتائج');
     if(data?.sectors?.length&&ok&&data.asOf===m.asOf){
+      const selected=new URLSearchParams(location.search).get('symbol');
+      const changed=sa&&meta&&Object.keys(m.reports).some(s=>m.reports[s].digest!==meta.reports[s]?.digest);
       problem='';snapshot=data;meta=m;
+      if(changed)window.dispatchEvent(new CustomEvent('wasl:results',{detail:{selected}}));
       stocks=new Map(snapshot.sectors.flatMap(s=>s.stocks).map(a=>[a.symbol,a]));
       stream.applySnapshot(snapshot);
       if(!home&&alerts.count())stream.refreshTurnover(snapshot);

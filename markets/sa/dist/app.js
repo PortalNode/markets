@@ -50,7 +50,7 @@ const numberFormat = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maxi
 const integerFormat = new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
 const epsFormat = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const timeFormat = new Intl.DateTimeFormat('ar-SA',{timeZone:'Asia/Riyadh',hour:'2-digit',minute:'2-digit'});
-let data, financialMap, activeSector = null, query = '', sortBySector = new Map([['all',{key:'marketCap',dir:-1}]]), epsMode = 'recurring', refreshRunning = false, pricesRefreshRunning = false, priceRefreshError = '';
+let data, financialMap, activeSector = null, query = '', sortBySector = new Map([['all',{key:'marketCap',dir:-1}]]), epsMode = globalThis.document?.getElementById('reported-mode')?.getAttribute?.('aria-pressed')==='true'?'reported':'recurring', refreshRunning = false, pricesRefreshRunning = false, priceRefreshError = '';
 const financials = new Map();
 // Main groups for the two-level sector picker. Sectors not listed fall under «أخرى».
 const SECTOR_GROUPS = [
@@ -186,7 +186,9 @@ function applyFinancials(){
   for(const stock of allStocks()){
     const fallback=stock._fallback || (stock._fallback={eps:safeNumber(stock.eps),bookValue:safeNumber(stock.bookValue),dividendYield:safeNumber(stock.dividendYield)});
     const record=financials.get(stock.symbol);
-    const preferred=record && safeNumber(record[epsMode]);
+    const filing=financialMap?.announced?.[stock.symbol];
+    const announced=epsMode==='reported'&&Number.isFinite(filing?.eps);
+    const preferred=announced?filing.eps:record && safeNumber(record[epsMode]);
     const reportedFallback=record && epsMode==='recurring' ? safeNumber(record.reported) : null;
     const chosen=preferred ?? reportedFallback;
     const epsKind=preferred != null ? (epsMode==='recurring'?'متكررة':'معلنة') : reportedFallback != null ? 'معلنة' : null;
@@ -199,11 +201,11 @@ function applyFinancials(){
     // Never replace it with the quarterly sector endpoint's DividendYield field.
     stock.dividendYield=fallback.dividendYield;
     const fallbackSource=`تداول السعودية${data.financialPeriod?` · ${data.financialPeriod}`:''}`;
-    stock._epsSource=chosen == null ? fallbackSource : `أرقام · ربحية ${epsKind} · ${sourceDate(record)}`;
+    stock._epsSource=announced?`تداول السعودية · ربحية معلنة · ⁦${filing.end}⁩`:chosen == null ? fallbackSource : `أرقام · ربحية ${epsKind} · ${sourceDate(record)}`;
     stock._bookSource=record?.book == null ? fallbackSource : `أرقام · ${sourceDate(record)}`;
     stock._hasCurrentEps=chosen != null;
-    stock._epsPeriod=chosen == null ? null : record.period;
-    stock._epsDateKind=chosen == null ? null : record.dateKind;
+    stock._epsPeriod=announced?filing.end:chosen == null ? null : record.period;
+    stock._epsDateKind=announced?'disclosure':chosen == null ? null : record.dateKind;
     stock._epsKind=epsKind;
   }
   stats();render();
@@ -211,7 +213,7 @@ function applyFinancials(){
 function stats(){
   const stocks=allStocks();
   const updated=stocks.filter(s=>s._hasCurrentEps).length;
-  const values=[['القطاعات',data.sectors.length],['الشركات',stocks.length],['ربحية من أرقام',updated],['تاريخ السعر',snapshotLabel()]];
+  const values=[['القطاعات',data.sectors.length],['الشركات',stocks.length],['ربحية متاحة',updated],['تاريخ السعر',snapshotLabel()]];
   const statsNode=$('stats');if(statsNode)statsNode.innerHTML=values.map(([label,value])=>`<div class="stat"><span class="stat-label">${label}</span><strong class="stat-value">${value}</strong></div>`).join('');
 }
 function marketDailyChange(summary){
@@ -365,7 +367,7 @@ function updateMode(mode){
   $('reported-mode').setAttribute('aria-pressed',String(mode==='reported'));
   applyFinancials();
   const updated=allStocks().filter(s=>s._hasCurrentEps).length;
-  updateStatus(`ربحية ${updated} سهمًا من أرقام؛ ${allStocks().length-updated} سهمًا تعرض بيانات أقدم. عائد التوزيع محفوظ من ملف الأسعار وفق مصدره، وليس من نسب القطاع الفصلية.`);
+  updateStatus(`ربحية ${updated} سهمًا من تداول وأرقام؛ ${allStocks().length-updated} سهمًا تعرض بيانات أقدم. عائد التوزيع محفوظ من ملف الأسعار وفق مصدره، وليس من نسب القطاع الفصلية.`);
 }
 function readSector(html,sectorId){
   const documentHtml=new DOMParser().parseFromString(html,'text/html');
@@ -418,7 +420,7 @@ async function refreshFinancials(){
   }
   applyFinancials();
   const updated=allStocks().filter(s=>s._hasCurrentEps).length;
-  let message=`ربحية ${updated} سهمًا من أرقام؛ ${allStocks().length-updated} سهمًا تعرض بيانات أقدم. آخر فحص ${new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit'}).format(new Date())}.`;
+  let message=`ربحية ${updated} سهمًا من تداول وأرقام؛ ${allStocks().length-updated} سهمًا تعرض بيانات أقدم. آخر فحص ${new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit'}).format(new Date())}.`;
   if(invalid)message+=` استُبعدت ${invalid} قطاعات بسبب تاريخ غير صالح.`;
   if(futureHeaders)message+=` تاريخ تحديث ${futureHeaders} قطاع لدى أرقام يقع في المستقبل؛ استُخدمت قيم الشركات مع إظهار تاريخ الفحص بدلًا منه.`;
   if(failed)message+=` تعذر فحص ${failed} قطاعات؛ ستُعاد المحاولة تلقائيًا.`;
@@ -724,3 +726,5 @@ loadEarnings();
 setInterval(refreshPrices,60*1000);
 setInterval(refreshFinancials,60*60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){refreshPrices();refreshFinancials();}});
+
+globalThis.addEventListener?.('wasl:results',loadFinancialMap);
