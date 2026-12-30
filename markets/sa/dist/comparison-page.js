@@ -169,18 +169,23 @@ function periodNote(list){
   const mk0 = state.metrics.some(k => isMkt(k)) ? ` بنود «التقييم الحالي» من الصفحة الرئيسية ${marketNote()}.` : '';
   if(!quarterly) return 'لا تتوفر نتائج ربعية لهذا القطاع؛ المقارنة سنوية فقط.' + mk0;
   const n = Number(state.quarter);
+  const ends=new Set(list.map(c=>c.fiscalYearEnd||12));
+  const range=ends.size>1?'':' ('+monthRange(list[0]?.fiscalYearEnd||12,n)+')';
   const text = {
     fy: 'النتائج السنوية كاملة كما في ملف القطاع السنوي.',
-    q: `الربع ${QUARTER_NAMES[n]} وحده (${monthRange(12,n)}) مقارنًا عبر السنوات.`,
+    q: `الربع ${QUARTER_NAMES[n]} وحده${range} مقارنًا عبر السنوات.`,
     seq: 'كل ربع مستقل بترتيبه الزمني؛ التغير في الترتيب يقارن بالربع نفسه من السنة السابقة.',
     h1: 'مجموع الربعين الأول والثاني (يناير – يونيو) لكل سنة، من الأرباع المستقلة.',
     m9: 'مجموع الأرباع الثلاثة الأولى (يناير – سبتمبر) لكل سنة، من الأرباع المستقلة.'
   }[state.period];
   // المواجهة: فترة واحدة لسنة تختارها
-  const vsText = { fy:'سنة مالية كاملة واحدة تختارها من صف السنة.', q:`الربع ${QUARTER_NAMES[n]} وحده (${monthRange(12,n)}) لسنة واحدة تختارها.`, h1:'الربعان الأول والثاني (يناير – يونيو) لسنة واحدة تختارها.', m9:'الأرباع الثلاثة الأولى (يناير – سبتمبر) لسنة واحدة تختارها.' };
+  const vsText = { fy:'سنة مالية كاملة واحدة تختارها من صف السنة.', q:`الربع ${QUARTER_NAMES[n]} وحده${range} لسنة واحدة تختارها.`, h1:'الربعان الأول والثاني (يناير – يونيو) لسنة واحدة تختارها.', m9:'الأرباع الثلاثة الأولى (يناير – سبتمبر) لسنة واحدة تختارها.' };
   const offYear = state.period==='fy' ? [] : list.filter(c => !isCalendarYear(c.fiscalYearEnd));
   const mk = state.metrics.some(k => isMkt(k)) ? ` بنود «التقييم الحالي» قيمة واحدة من الصفحة الرئيسية ${marketNote()} (آخر سعر وآخر أربعة أرباع)، ولا تتغير بالفترة.` : '';
-  return (state.multiPick ? vsText[state.period] || text : text) + mk + (offYear.length ? ' ' + offYear.map(c => `سنة ${c.name} المالية تنتهي في ${MONTH_NAMES[c.fiscalYearEnd]}`).join('، ') + '، وأرباعها مرقّمة حسب سنتها المالية كما في أرقام.' : '');
+  const estimated=state.metrics.includes('eps')&&(isSeq()||state.period==='q'&&n===4)
+    ?list.flatMap(c=>Object.keys(c.estimatedEps||{}).filter(k=>state.years.includes(isSeq()?k:k.slice(0,4))).map(k=>c.name+' ⁦'+quarterLabel(k)+'⁩')):[];
+  const note=estimated.length?' ربحية السهم محسوبة من صافي ربح الربع ومتوسط عدد الأسهم لدى '+estimated.join('، ')+'.':'';
+  return (state.multiPick ? vsText[state.period] || text : text) + mk + note + (offYear.length ? ' ' + offYear.map(c => `سنة ${c.name} المالية تنتهي في ${MONTH_NAMES[c.fiscalYearEnd]}`).join('، ') + '، وأرباعها مرقّمة حسب سنتها المالية كما في أرقام.' : '');
 }
 function renderPeriod(){
   // المواجهة لفترة واحدة: الأرباع المتتالية غير متاحة فيها

@@ -80,6 +80,11 @@ export function showFiling(panel,company,period,quarter){
   }
   if(company.review)add('إفصاح قيد المراجعة · '+shown(company.review.end),'review');
   for(const [year,filing] of Object.entries(company.annualReports||{})){
+    if(period==='q'&&['4','seq'].includes(quarter)&&Number.isFinite(filing.estimatedEps)){
+      const label='الربع الرابع '+ltr(year);
+      if(quarter==='4'||[...wrap.querySelectorAll('thead bdi')].some(el=>el.textContent==='Q4 '+year))
+        add('ربحية السهم في '+label+' محسوبة من صافي ربح الربع ومتوسط عدد الأسهم.','computed');
+    }
     if(period!=='fy')continue;
     const previous=company.years.find(y=>y.year===Number(year)-1)?.values;
     const mismatch=previous&&Object.keys(filing.previous).some(k=>Number.isFinite(previous[k])&&Math.abs(previous[k]-filing.previous[k])>.015);

@@ -78,7 +78,7 @@ for (const [code, source] of Object.entries(markets)) {
     for(const f of readdirSync(dest).filter(f=>/\.(m?js|html)$/.test(f))){
       const path=join(dest,f);
       const original=readFileSync(path,'utf8');
-      const updated=original.replace(/((?:[a-z-]+-metrics|[a-z-]+-quarterly|quarterly-periods|latest-results|sector-results-page|app|comparison-page|company-quote|main|[a-z-]+)\.(?:m?js|css))\?v=[a-zA-Z0-9._-]+/g,(tag,file)=>file==='chart-feed.js'||file==='market-prices.js'?tag:file+'?v=sa-results-2');
+      const updated=original.replace(/((?:[a-z-]+-metrics|[a-z-]+-quarterly|quarterly-periods|latest-results|sector-results-page|app|comparison-page|company-quote|main|[a-z-]+)\.(?:m?js|css))\?v=[a-zA-Z0-9._-]+/g,(tag,file)=>file==='chart-feed.js'||file==='market-prices.js'?tag:file+'?v=sa-results-3');
       if(updated!==original)writeFileSync(path,updated);
     }
   }

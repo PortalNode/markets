@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync,readFileSync} from 'node:fs';
 import {latestYearToDateColumns} from '../site/sa/latest-results.mjs';
-import {validateQuarterly,sumQuarters} from '../site/sa/quarterly-periods.mjs';
+import {validateQuarterly,sumQuarters,buildPeriodColumns,renderPeriodTable} from '../site/sa/quarterly-periods.mjs';
 const root='site/sa/',read=f=>JSON.parse(readFileSync(root+f,'utf8'));
 const find=(file,sym)=>read(file+'.json').companies.find(c=>c.symbol===sym);
 test('Yamamah FY 2026, original FY 2025, official year to date and derived Q4 remain distinct',()=>{
@@ -20,7 +20,15 @@ test('Yamamah FY 2026, original FY 2025, official year to date and derived Q4 re
   assert.equal(year(2026).eps,3.98);
   assert.equal(q.fiscalYearEnd,9);
   assert.equal(q.quarters['2026Q4'].netProfit,54.137);
-  assert.equal(q.quarters['2026Q4'].eps,undefined);
+  assert.equal(q.quarters['2026Q4'].eps,1.07);
+  assert.equal(q.estimatedEps['2026Q4'].shares,50800000);
+  assert.equal(q.quarters['2026Q4'].epsBeforeExceptional,undefined);
+  for(const view of ['4','seq']){
+    const columns=buildPeriodColumns(q,'q',view);
+    assert.equal(columns.find(c=>c.id==='2026Q4').values.eps,1.07);
+    const html=renderPeriodTable(a,columns,{sequential:view==='seq'});
+    assert.match(html.split('data-metric="eps"')[1].split('</tr>')[0],/>1[.]07</);
+  }
   assert.equal(sumQuarters(q,2026,3).eps,2.92);
   assert.equal(sumQuarters(q,2026,4).eps,3.98);
   if(q.filing.key==='2026Q4'){

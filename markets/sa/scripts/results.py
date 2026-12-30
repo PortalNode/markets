@@ -1,7 +1,7 @@
 """Saudi results ledger. Never edit the original workbook exports."""
 import argparse, calendar, json, re, runpy
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
@@ -193,6 +193,19 @@ def last_quarter(full,nine):
     return {k:float(Decimal(str(full[k]))-Decimal(str(nine[k]))) for k in sorted(FLOW)
             if k in full and k in nine and None not in (full[k],nine[k])}
 
+def fourth_quarter_eps(full,nine,profit):
+    # EPS is not additive. Use a documented weighted share count only when
+    # both cumulative disclosures independently reconcile at reported precision.
+    shares=nine.get('weightedAverageShares')
+    if not shares or shares<=0 or profit is None:return None
+    if full.get('weightedAverageShares',shares)!=shares:return None
+    def per_share(amount):
+        return (Decimal(str(amount))*1000000/Decimal(str(shares))).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
+    for report in (full,nine):
+        v=report['values']
+        if v.get('netProfit') is None or v.get('eps') is None or per_share(v['netProfit'])!=Decimal(str(v['eps'])):return None
+    return float(per_share(profit))
+
 def close_enough(a,b,r=None,metric='netProfit'):
     radius=(r or {}).get('radius',{}).get(metric,0)
     return abs(a-b)<=max(.025,abs(b)*.002,radius+.000001)
@@ -307,8 +320,16 @@ def apply(out,ledger):
                     if k.endswith('4') and k[:-1]+'3' in reports:
                         nine=reports[k[:-1]+'3']
                         if nine['end']<r['end']:
-                            standalone=last_quarter(v,nine['values'])
+                            standalone={**last_quarter(v,nine['values']),**standalone}
                             r['derived']=bool(standalone)
+                            prior=q['quarters'].get(k,{})
+                            if standalone.get('eps') is None and prior.get('eps') is None:
+                                profit=prior.get('netProfit') if prior.get('netProfit') is not None and not r.get('correction') else standalone.get('netProfit')
+                                eps=fourth_quarter_eps(r,nine,profit)
+                                if eps is not None:
+                                    q['quarters'].setdefault(k,{})['eps']=eps
+                                    q.setdefault('estimatedEps',{})[k]={'shares':nine['weightedAverageShares'],'url':nine.get('sharesSource')}
+                                    r['estimatedEps']=eps
                     if standalone.get('netProfit')!=None:
                         prior=q['quarters'].get(k,{})
                         if not prior or prior.get('netProfit')==None or r.get('correction'):

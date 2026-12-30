@@ -4,6 +4,8 @@
       "end": "2026-06-30",
       "t": "2026-08-06T15:48",
       "id": "97349",
+      "weightedAverageShares": 50800000,
+      "sharesSource": "https://www.saudiexchange.sa/Resources/XBRL_DOCS/761_1304_2026-08-12_12-17-20_ARB.html",
       "url": "https://www.saudiexchange.sa/wps/portal/saudiexchange/newsandreports/issuer-news/issuer-announcements/issuer-announcements-details/?anId=97349&anCat=1&cs=1304&locale=ar",
       "values": {
         "revenue": 1571.539,
