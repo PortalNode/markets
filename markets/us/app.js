@@ -1,5 +1,8 @@
 // السوق الأمريكي الشرعي — الصفحة الرئيسية.
 // البيانات من data.json (يولّده scripts/build_data.py) مع تحديث حي من TradingView داخل المتصفح.
+const hoursView=globalThis.ExtendedHours||{
+  cells:()=>['',''],clearSort(){},start(){document.getElementById('extended-hours')?.setAttribute('hidden','');}
+};
 const columns = [
   ['symbol','رمز السهم','symbol'],['name','اسم الشركة','name'],['price','سعر السهم ($)','price'],['day','تغير اليوم','day'],
   ['eps','ربحية السهم','eps'],['pe','مكرر الأرباح','pe'],['bookValue','القيمة الدفترية','bv'],
@@ -233,12 +236,13 @@ function nav(){
   $('sector-nav').innerHTML=`<div class="sector-groups" role="group" aria-label="مجموعات القطاعات">${groupButtons}</div>${chips?`<div class="sector-chips" role="group" aria-label="قطاعات ${escapeHtml(groups[sectorGroup].label)}">${chips}</div>`:''}`;
 }
 function row(stock){
+  const [extraPrice,extraChange]=hoursView.cells(stock);
   const dividendTitle=stock.dividendYield==null?'عائد التوزيع غير متاح':`عائد التوزيع لآخر 12 شهرًا · المصدر: ${providerLabel(stock.priceSource)}`;
   const priceTitle=stockPriceLabel(stock);
   const performanceTitle=`تاريخ بيانات الأداء: ${stock.performanceDate||'غير متاح'}`;
   const companyTitle=`${stock.nameEn||stock.name}${stock.industry?` · ${stock.industry}`:''} · ${stock.exchange||''} · النتائج السنوية`;
   const companyLabel=`<a class="company-results-link" href="company.html?symbol=${encodeURIComponent(stock.symbol)}" title="${escapeHtml(companyTitle)}">${escapeHtml(stock.name)}</a>`;
-  return `<tr><td class="sticky-1"><span class="symbol-cell">${favoriteButton(stock)}<span class="symbol-badge">${escapeHtml(stock.symbol)}</span></span></td><td class="sticky-2 company-name">${companyLabel}</td><td title="${escapeHtml(priceTitle)}">${stock.price==null?'<span class="missing">—</span>':`<span class="num price">${numberFormat.format(stock.price)}</span>`}</td><td>${percent(stock.day)}</td><td title="${escapeHtml(stock._epsSource||'')}">${numeric(stock.eps,2)}</td><td>${pe(stock)}</td><td title="${escapeHtml(stock._bookSource||'')}">${numeric(stock.bookValue)}</td><td>${pb(stock)}</td><td title="${escapeHtml(dividendTitle)}">${percent(stock.dividendYield,false)}</td><td>${range52(stock)}</td><td title="${escapeHtml(`القيمة السوقية بمليار دولار · ${priceTitle}`)}">${numeric(stock.marketCap)}</td><td title="${escapeHtml(`القيمة المتداولة بمليون دولار · ${priceTitle}`)}">${stock.tradedValue==null?'<span class="missing">—</span>':`<span class="num">${numberFormat.format(stock.tradedValue/1e6)}</span>`}</td><td title="${escapeHtml(performanceTitle)}">${percent(stock.ytd)}</td><td title="${escapeHtml(performanceTitle)}">${percent(stock.month3)}</td><td title="${escapeHtml(performanceTitle)}">${percent(stock.month6)}</td><td title="${escapeHtml(performanceTitle)}">${percent(stock.year1)}</td></tr>`;
+  return `<tr><td class="sticky-1"><span class="symbol-cell">${favoriteButton(stock)}<span class="symbol-badge">${escapeHtml(stock.symbol)}</span></span></td><td class="sticky-2 company-name">${companyLabel}</td><td title="${escapeHtml(priceTitle)}">${stock.price==null?'<span class="missing">—</span>':`<span class="num price">${numberFormat.format(stock.price)}</span>`}${extraPrice}</td><td>${percent(stock.day)}${extraChange}</td><td title="${escapeHtml(stock._epsSource||'')}">${numeric(stock.eps,2)}</td><td>${pe(stock)}</td><td title="${escapeHtml(stock._bookSource||'')}">${numeric(stock.bookValue)}</td><td>${pb(stock)}</td><td title="${escapeHtml(dividendTitle)}">${percent(stock.dividendYield,false)}</td><td>${range52(stock)}</td><td title="${escapeHtml(`القيمة السوقية بمليار دولار · ${priceTitle}`)}">${numeric(stock.marketCap)}</td><td title="${escapeHtml(`القيمة المتداولة بمليون دولار · ${priceTitle}`)}">${stock.tradedValue==null?'<span class="missing">—</span>':`<span class="num">${numberFormat.format(stock.tradedValue/1e6)}</span>`}</td><td title="${escapeHtml(performanceTitle)}">${percent(stock.ytd)}</td><td title="${escapeHtml(performanceTitle)}">${percent(stock.month3)}</td><td title="${escapeHtml(performanceTitle)}">${percent(stock.month6)}</td><td title="${escapeHtml(performanceTitle)}">${percent(stock.year1)}</td></tr>`;
 }
 function matches(stock){
   if(!query)return true;
@@ -256,7 +260,7 @@ function render(){
   const count=filtered.reduce((n,group)=>n+group.stocks.length,0);
   $('view-title').textContent=favoritesView?'المفضلة':activeSector===null?(sectorGroup===null?'جميع القطاعات':sectorGroups()[sectorGroup]?.label||'جميع القطاعات'):data.sectors[activeSector].name;
   const allSort=sortBySector.get('all');
-  $('result-count').textContent=favoritesView?`${count} ${count===1?'سهم':'أسهم'} في المفضلة · تُحفظ في هذا المتصفح`:activeSector===null&&sectorGroup!==null?`${count} شركة في مجموعة ${sectorGroups()[sectorGroup]?.label||''}`:activeSector===null?`${count} شركة في جدول واحد${allSort?.key==='marketCap'&&allSort.dir===-1?' · الأكبر قيمة سوقية أولًا':''}`:`${count} شركة في قطاع ${data.sectors[activeSector].name}`;
+  $('result-count').textContent=favoritesView?`${count} ${count===1?'سهم':'أسهم'} في المفضلة · تُحفظ في هذا المتصفح`:activeSector===null&&sectorGroup!==null?`${count} شركة في مجموعة ${sectorGroups()[sectorGroup]?.label||''}`:activeSector===null?`${count} شركة في جدول واحد${!hoursView.sort&&allSort?.key==='marketCap'&&allSort.dir===-1?' · الأكبر قيمة سوقية أولًا':''}`:`${count} شركة في قطاع ${data.sectors[activeSector].name}`;
   $('clear').hidden=!query;
   $('empty').hidden=filtered.length!==0;
   const noFavorites=favoritesView&&!favoriteStocks.length;
@@ -264,7 +268,8 @@ function render(){
   $('empty').querySelector('h3').textContent=noFavorites?'لم تضف أي سهم إلى المفضلة بعد':'لا توجد نتائج مطابقة';
   $('empty').querySelector('p').textContent=noFavorites?'اضغط النجمة ☆ بجانب رمز أي سهم في الجدول لإضافته هنا.':'جرّب البحث باسم آخر أو برمز السهم.';
   $('sectors').innerHTML=filtered.map(({name,index,stocks})=>{
-    const sort=sortBySector.get(index);
+    const sort=hoursView.sort?null:sortBySector.get(index);
+    if(hoursView.sort)stocks=[...stocks].sort(hoursView.compare);
     if(sort){stocks=[...stocks].sort((a,b)=>{
       const av=sort.key==='week52Position'?range52Position(a):a[sort.key],bv=sort.key==='week52Position'?range52Position(b):b[sort.key];
       if(av==null) return 1;if(bv==null)return -1;
@@ -344,12 +349,21 @@ document.addEventListener('click',event=>{
   const sectorButton=event.target.closest('[data-sector]');
   if(sectorButton){favoritesView=false;activeSector=sectorButton.dataset.sector==='all'?null:Number(sectorButton.dataset.sector);if(activeSector===null){sectorGroup=null;sortBySector.set('all',{key:'marketCap',dir:-1});}render();return;}
   const sortButton=event.target.closest('[data-sort]');
-  if(sortButton){const index=['all','fav'].includes(sortButton.dataset.index)?sortButton.dataset.index:Number(sortButton.dataset.index),key=sortButton.dataset.sort,current=sortBySector.get(index);sortBySector.set(index,{key,dir:current?.key===key?-current.dir:1});const section=document.getElementById(`sector-${index}`);const scroll=section.querySelector('.table-wrap').scrollLeft;render();document.getElementById(`sector-${index}`).querySelector('.table-wrap').scrollLeft=scroll;}
+  if(sortButton){hoursView.clearSort();const index=['all','fav'].includes(sortButton.dataset.index)?sortButton.dataset.index:Number(sortButton.dataset.index),key=sortButton.dataset.sort,current=sortBySector.get(index);sortBySector.set(index,{key,dir:current?.key===key?-current.dir:1});const section=document.getElementById(`sector-${index}`);const scroll=section.querySelector('.table-wrap').scrollLeft;render();document.getElementById(`sector-${index}`).querySelector('.table-wrap').scrollLeft=scroll;}
 });
 $('search').addEventListener('input',event=>{query=normalized(event.target.value);render();});
 $('clear').addEventListener('click',()=>{$('search').value='';query='';render();$('search').focus();});
 $('recurring-mode').addEventListener('click',()=>updateMode('recurring'));
 $('reported-mode').addEventListener('click',()=>updateMode('reported'));
+hoursView.start(()=>{
+  if(!data)return;
+  const scroll=$('sectors').querySelector('.table-wrap')?.scrollLeft||0;
+  const focus=document.activeElement?.dataset.extStock;
+  render();
+  const table=$('sectors').querySelector('.table-wrap');
+  if(table)table.scrollLeft=scroll;
+  if(focus)document.querySelector(`[data-ext-stock="${focus}"]`)?.focus({preventScroll:true});
+});
 refreshPrices();
 setInterval(refreshPrices,60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPrices();});

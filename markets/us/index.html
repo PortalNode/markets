@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="el7-theme.css?v=3">
   <link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="site.webmanifest">
+  <link rel="stylesheet" href="extended-hours.css?v=1">
 </head>
 <body>
   <div class="page-shell">
@@ -45,6 +46,26 @@
           </div>
         </div>
         <nav id="sector-nav" class="sector-nav" aria-label="اختيار القطاع"></nav>
+        <section id="extended-hours" aria-label="جلسات التداول الممتدة">
+          <div class="ext-controls">
+            <div class="ext-options" role="group" aria-label="عرض السعر الإضافي أو إخفاؤه">
+              <button type="button" data-session="pre" aria-pressed="false">قبل الافتتاح</button>
+              <button type="button" data-session="post" aria-pressed="false">بعد الإغلاق</button>
+            </div>
+            <select id="ext-sort" aria-label="الترتيب حسب التغيّر في الجلسة الممتدة">
+              <option value="">ترتيب الجدول</option>
+              <option value="up">الأكثر ارتفاعًا في الجلسة</option>
+              <option value="down">الأكثر انخفاضًا في الجلسة</option>
+            </select>
+            <span id="ext-caption"></span>
+          </div>
+          <p id="ext-note" hidden></p>
+          <dialog id="ext-info" aria-labelledby="ext-heading">
+            <h3 id="ext-heading" data-field="heading"></h3><strong data-field="quote"></strong>
+            <p data-field="base"></p><p data-field="sample"></p><p data-field="provider"></p>
+            <form method="dialog"><button autofocus>إغلاق</button></form>
+          </dialog>
+        </section>
         <div class="table-tools">
           <span class="table-tools-label">الأعمدة</span>
           <div id="col-views" class="col-switch" role="group" aria-label="أعمدة الجدول"><button type="button" data-cols="val" aria-pressed="true">التقييم</button><button type="button" data-cols="perf" aria-pressed="false">الأداء</button><button type="button" data-cols="trade" aria-pressed="false">التداول</button><button type="button" data-cols="all" aria-pressed="false">الكل</button></div>
@@ -67,6 +88,9 @@
   <script src="live.js?v=tvbar-20261125" defer></script>
   <script src="market-movers.js?v=1" defer></script>
   <script src="portfolio.js?v=3" defer></script>
+  <script src="market-time.js?v=extended-1" defer></script>
+  <script src="extended-time.js?v=1" defer></script>
+  <script src="extended-hours.js?v=1" defer></script>
   <script src="app.js?v=live5-ah-20261124" defer></script>
   <script src="sticky-header.js?v=1" defer></script>
   <script src="layout.js?v=1" defer></script>

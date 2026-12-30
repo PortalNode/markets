@@ -1,0 +1,32 @@
+#extended-hours{margin:12px 0;padding:12px 15px;background:var(--pf-bg);border:1px solid var(--pf-line);border-radius:14px;color:var(--pf-ink);font-size:13px;line-height:1.6}
+.ext-controls,.ext-options{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.ext-options{gap:4px}
+#extended-hours svg,#sectors .ext-value svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+#extended-hours :is(button,select),#ext-info button{border:1px solid var(--pf-line);background:var(--e7-tile);font:inherit;color:inherit;border-radius:9px;padding:7px 12px;cursor:pointer;font-weight:650;min-height:36px}
+#extended-hours button{display:inline-flex;align-items:center;gap:6px}
+#extended-hours button[aria-pressed=true]{background:var(--pf-gold-soft);color:var(--pf-gold);border-color:color-mix(in srgb,var(--pf-gold) 48%,transparent)}
+#extended-hours select:disabled{opacity:.55;cursor:default}
+#extended-hours :is(button,select):hover{border-color:var(--pf-gold)}
+#ext-caption{margin-inline-start:auto;font-size:12px;color:var(--pf-muted)}
+#ext-note{margin:7px 0 0;color:var(--pf-muted);font-size:12px}
+#sectors .ext-value,#sectors .ext-pct,#sectors .ext-blank{direction:rtl;display:flex;align-items:center;justify-content:center;gap:4px;width:100%;margin:4px auto 0;font:inherit;font-size:12px;font-weight:700;line-height:1.5;min-height:21px;white-space:nowrap;color:var(--pf-muted);font-variant-numeric:tabular-nums}
+#sectors .ext-value{border:none;padding:0;background:none;cursor:pointer;color:var(--pf-gold)}
+#sectors .ext-value:hover{text-decoration:underline}
+#sectors .ext-value svg{width:14px;height:14px}
+#sectors .ext-up{color:#60dfab}#sectors .ext-down{color:#ff8492}
+html[data-theme=light] #sectors .ext-up{color:#00704c}html[data-theme=light] #sectors .ext-down{color:#ba1739}
+#ext-info{box-sizing:border-box;width:min(94vw,420px);padding:22px;border-radius:17px;color:var(--pf-ink);background:var(--pf-bg);border:1px solid var(--pf-line);font-size:14px;line-height:1.8}
+#ext-info::backdrop{background:#0009}
+#ext-info h3{font-size:18px;margin:0 0 6px}#ext-info p{margin:6px 0;color:var(--pf-muted)}
+#ext-info strong{color:var(--pf-gold);font-size:21px}#ext-info form{margin:16px 0 0}
+#extended-hours :focus-visible,#sectors .ext-value:focus-visible,#ext-info button:focus-visible{outline:2px solid var(--pf-gold);outline-offset:2px}
+@media(min-width:761px){
+ #sectors .ext-value,#sectors .ext-pct,#sectors .ext-blank{justify-content:flex-start}
+}
+@media(max-width:760px){
+ #extended-hours{padding:10px}.ext-options{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ #extended-hours button{padding:8px 3px;justify-content:center;font-size:12px}
+ #extended-hours select{width:100%;font-size:14px}#ext-caption{margin:0}
+ #extended-hours :is(#ext-caption,#ext-note){font-size:11.5px}
+ #sectors .ext-value,#sectors .ext-pct{font-size:11.5px}
+}

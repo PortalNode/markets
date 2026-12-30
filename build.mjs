@@ -42,6 +42,7 @@ function integrate(path, code, page) {
     .replace('</head>', brandHead+'\n</head>')
     .replace(/(<script (?:type="module" )?src="(?:app|live|comparison-page|portfolio(?:-page|-store)?|company-quote|company-chart|ta-watchlist)\.js)(?:\?[^"]*)?"/g,'$1?v=chart-prices-2"')
     .replace('</head>', '<script src="../market-prices.js?v=3" data-market="'+code+'"></script>\n</head>')
+    .replace('src="app.js?v=chart-prices-2"',code==='us'?'src="app.js?v=extended-1"':'src="app.js?v=chart-prices-2"')
     .replace(/src="chart-feed\.js(?:\?[^"]*)?"/g, 'src="chart-feed.js?v=wasl-charts-1"')
     .replace('</head>', '  <link rel="stylesheet" href="../tools/tools.css?v=1">\n  <script type="module" src="../tools/main.mjs?v=2"></script>\n</head>')
     .replace(heading, (_, open) => open + brandLink + makeSwitch(code, page) + '</h1>')
