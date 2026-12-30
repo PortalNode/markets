@@ -12,6 +12,7 @@
   const dot = d => d?.split('-').reverse().join('.') || '';
   const valid = s => s===index || (us ? /^[A-Z]{1,6}$/ : /^\d{4}$/).test(s);
   const positive = n => Number.isFinite(n) && n>0;
+  let lastSuccess=0;
   let archive = {}, lastArchive = 0, lastPoll = 0, pending, timer, offline = false;
   function session(date = new Date()){
     const day = new Date(dates.format(date)).getUTCDay(), t = times.format(date);
@@ -66,6 +67,7 @@
       }
     }
     const failed = !feed.value?.quotes?.length;
+    if(!failed) lastSuccess=Date.now();
     const updates=[];
     for(const q of feed.value?.quotes || []) if(tick(q)){ changed=true; updates.push(q); }
     if(updates.length) channel?.postMessage(updates);
@@ -253,5 +255,5 @@
     const q={symbol,price:row[4],volume:row[5],asOf:snapshot.asOf,prev:previous};
     if(tick(q)){ channel?.postMessage([q]); notify(); }
   }
-  window.MarketPrices = {watch,quotes,apply,applySnapshot,refreshTurnover,label,chart,session,get:s=>prices.get(String(s)),get offline(){return offline;}};
+  window.MarketPrices = {watch,quotes,apply,applySnapshot,refreshTurnover,label,chart,session,get:s=>prices.get(String(s)),get offline(){return offline;},get lastSuccess(){return lastSuccess;}};
 })();

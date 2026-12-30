@@ -44,6 +44,8 @@ jobs:
         run: node scripts/build-scanner.mjs
       - name: Cache five-minute candles and cash distributions
         run: node scripts/update-chart-data.mjs || echo "::warning::US chart fallback could not be fully refreshed."
+      - name: Refresh public company disclosures when available
+        run: python3 scripts/filings.py || echo "::warning::SEC index unavailable. Kept existing disclosures."
       - name: Check US data and indicators
         run: |
           node --test tests/*.test.mjs
@@ -53,6 +55,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if test -f filings.json; then git add filings.json; fi
           git add intraday chart-dividends.json data.json financials.json company-profiles.json logos ohlc scanner/signals.json
           if git diff --cached --quiet; then exit 0; fi
           git diff --cached --quiet -- ':/' ':(top,exclude)markets/us/**' || { echo "::error::Unexpected changes outside market"; exit 1; }

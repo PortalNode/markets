@@ -8,7 +8,7 @@ const legacy = /(?:\/(?:saudi-sectors|us-halal-sectors)(?:[/?#'"\s]|$)|saudi-sec
 
 test('published files, data jobs, and services do not reference the original projects', () => {
   const files = ['build.mjs','serve.py'];
-  for (const root of ['site','.github/workflows','quote-worker','markets/sa/mcp',
+  for (const root of ['site','.github/workflows','quote-worker','vault-worker','markets/sa/mcp',
     'markets/sa/scripts','markets/us/scripts','markets/sa/worker','markets/us/worker']) {
     for(const file of readdirSync(root,{recursive:true})) {
       if (file.split('/').some(x=>x.startsWith('.') || x==='node_modules')) continue;

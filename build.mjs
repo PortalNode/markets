@@ -1,3 +1,4 @@
+import {marketIndex} from './market-index.mjs';
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -40,8 +41,9 @@ function integrate(path, code, page) {
     .replace(/[ \t]*<link rel="(?:manifest|icon|apple-touch-icon)"[^>]*>\n?/g,'')
     .replace('</head>', brandHead+'\n</head>')
     .replace(/(<script (?:type="module" )?src="(?:app|live|comparison-page|portfolio(?:-page|-store)?|company-quote|company-chart|ta-watchlist)\.js)(?:\?[^"]*)?"/g,'$1?v=chart-prices-2"')
-    .replace('</head>', '<script src="../market-prices.js?v=2" data-market="'+code+'"></script>\n</head>')
+    .replace('</head>', '<script src="../market-prices.js?v=3" data-market="'+code+'"></script>\n</head>')
     .replace(/src="chart-feed\.js(?:\?[^"]*)?"/g, 'src="chart-feed.js?v=wasl-charts-1"')
+    .replace('</head>', '  <link rel="stylesheet" href="../tools/tools.css?v=1">\n  <script type="module" src="../tools/main.mjs?v=1"></script>\n</head>')
     .replace(heading, (_, open) => open + brandLink + makeSwitch(code, page) + '</h1>')
     .replace('</head>', '  <link rel="stylesheet" href="../markets.css?v=wasl1">\n  <script src="../markets.js?v=wasl1" defer></script>\n</head>');
   // Some builds rely on the remote intraday feed.
@@ -79,6 +81,7 @@ for (const [code, source] of Object.entries(markets)) {
     if (i>=0 && String(f.symbol)===symbol && f.c[i]>0)
       closes[symbol] = [f.d[i],f.c[i],f.c[i-1]??null];
   }
+  marketIndex(dest,code,data,closes);
   writeFileSync(join(dest,'chart-closes.json'),JSON.stringify({market:code,closes}));
 }
 // Only replace the generated directory once both builds have succeeded.
