@@ -70,6 +70,7 @@ for (const [code, source] of Object.entries(markets)) {
     if (file.name.endsWith('.html')) integrate(path, code, file.name);
   }
   if(code==='sa'){
+    cpSync(join(dest,'earnings-calendar'),join(dest,'archive','earnings-calendar'),{recursive:true});
     for (const name of readdirSync(dest).filter(f=>/(-financials|-statements|^financial-map|^data)\.json$/.test(f)))
       cpSync(join(dest,name),join(dest,'archive',name));
     execFileSync('python3',['-B','markets/sa/scripts/results.py','--out',dest],{stdio:'inherit'});
@@ -77,7 +78,7 @@ for (const [code, source] of Object.entries(markets)) {
     for(const f of readdirSync(dest).filter(f=>/\.(m?js|html)$/.test(f))){
       const path=join(dest,f);
       const original=readFileSync(path,'utf8');
-      const updated=original.replace(/((?:[a-z-]+-metrics|[a-z-]+-quarterly|quarterly-periods|latest-results|sector-results-page|app|comparison-page|company-quote|main|[a-z-]+)\.(?:m?js|css))\?v=[a-zA-Z0-9._-]+/g,(tag,file)=>file==='chart-feed.js'||file==='market-prices.js'?tag:file+'?v=sa-results-1');
+      const updated=original.replace(/((?:[a-z-]+-metrics|[a-z-]+-quarterly|quarterly-periods|latest-results|sector-results-page|app|comparison-page|company-quote|main|[a-z-]+)\.(?:m?js|css))\?v=[a-zA-Z0-9._-]+/g,(tag,file)=>file==='chart-feed.js'||file==='market-prices.js'?tag:file+'?v=sa-results-2');
       if(updated!==original)writeFileSync(path,updated);
     }
   }

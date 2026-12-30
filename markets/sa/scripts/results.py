@@ -250,6 +250,33 @@ def merge_statements(out,slug,companies,patches):
                 changed=True
     if changed:save(path,doc)
 
+def calendar_profits(out,a,q,reports):
+    # The annual row shows the whole year. Earlier quarters remain standalone.
+    sym=a['symbol']
+    path=out/'earnings-calendar'/(sym+'.json')
+    doc=read(path)
+    if not doc:return
+    offset=int(FISCAL.get(sym,{}).get('byStart',False))
+    annual={r['year']:r['values'].get('netProfit') for r in a['years']}
+    for rec in doc['recs']:
+        y=rec['fy']-offset
+        n=rec['q']
+        key=f'{y}Q{n}'
+        if n==4:
+            now,before=annual.get(y),annual.get(y-1)
+        else:
+            quarters=q.get('quarters',{})
+            now,before=[quarters.get(f'{year}Q{n}',{}).get('netProfit') for year in [y,y-1]]
+        if now is None:
+            if n==4:rec.update(np=None,yoy=None)
+            continue
+        rec['np']=now
+        rec['yoy']=round((now-before)/abs(before)*100,2) if before else None
+        report=reports.get(key,{})
+        if n==4 and report.get('end')==rec['pe'] and 'netProfit' in report.get('changes',{}):
+            rec['yoy']=report['changes']['netProfit']
+    save(path,doc)
+
 def apply(out,ledger):
     checks=read(STORE/'verified.json',{})
     meta={'companies':{},'review':[],'count':sum(map(len,ledger.values()))}
@@ -295,6 +322,7 @@ def apply(out,ledger):
                     a.setdefault('annualReports',{})[str(y)]=r
             a['years'].sort(key=lambda rec:rec['year'])
             if q:q['quarters']=dict(sorted(q['quarters'].items()))
+            calendar_profits(out,a,q,reports)
             current=max(reports,default='')
             latest=reports.get(current) if current>=base else None
             if latest:

@@ -15,7 +15,7 @@ for (const [id, source] of Object.entries(roots)) {
     assert.ok(json.length > 200);
     for (const file of json) {
       if(id==='sa'&&file.startsWith('ai/')){assert.ok(existsSync(join(target,file)));continue;} // Rebuilt from the merged snapshots.
-      const derived=id==='sa'&&/(-financials|-statements|^financial-map|^data)\.json$/.test(file);
+      const derived=id==='sa'&&(file.startsWith('earnings-calendar/')||/(-financials|-statements|^financial-map|^data)\.json$/.test(file));
       const original=join(target,derived?'archive':'',file);
       assert.ok(readFileSync(join(source,file)).equals(readFileSync(original)),file);
     }

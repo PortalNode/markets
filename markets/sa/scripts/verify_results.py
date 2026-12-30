@@ -29,6 +29,7 @@ def main():
         if not targets:continue
         try:
             result,c=engine['build_company'](record,engine['sector_type'](slug))
+            print(s,'available statement dates',sorted({f.get('docEnd') for f in c.files if f.get('docEnd')}),'requested',sorted(targets))
             for f in c.files:
                 end=f.get('docEnd')
                 if end not in targets or not f.get('factor') or not re.fullmatch(r'https://www\.saudiexchange\.sa/Resources/XBRL_DOCS/\d+_'+s+r'_[\d_-]+_ARB\.html',f['url']):continue

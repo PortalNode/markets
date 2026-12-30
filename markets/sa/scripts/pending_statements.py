@@ -10,7 +10,7 @@ else:
     pending=[]
     for sym,rows in read(STORE/'ledger.json').items():
         if sym not in symbols or symbols[sym][0]=='reits':continue
-        dates=[r['end'] for r in rows.values() if r.get('values') and r['end'] not in verified.get(sym,{})]
+        dates=[r['t'] for r in rows.values() if r.get('values') and not r.get('estimate') and r['end'] not in verified.get(sym,{})]
         if dates:pending.append((max(dates),sym))
     pending.sort(reverse=True)
     if pending:

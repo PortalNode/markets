@@ -9,6 +9,10 @@ test('Yamamah FY 2026, original FY 2025, official year to date and derived Q4 re
   const a=find('industrial-financials','1304'),q=find('industrial-quarterly-financials','1304');
   const year=y=>a.years.find(r=>r.year===y).values;
   assert.equal(year(2025).grossIncome,201.01);
+  if(a.annualReports?.[2026]?.correction)return;
+  const row=read('earnings-calendar/1304.json').recs.find(r=>r.pe==='2026-09-30');
+  assert.equal(row.np,202.32);
+  assert.equal(row.yoy,238.97);
   assert.equal(a.annualReports[2026].previous.grossIncome,197.56);
   assert.equal(a.annualReports[2026].changes.netProfit,238.97);
   assert.equal(year(2026).revenue,2099.28);

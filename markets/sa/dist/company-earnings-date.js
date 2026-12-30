@@ -16,7 +16,7 @@
   const n = v => `<span class="ced-num">${esc(v)}</span>`;
   const pct = (v, dp = 1) => v == null ? '<span class="ced-muted">—</span>' : `<span class="ced-num ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${v.toFixed(dp)}%</span>`;
   const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : null; };
-  const period = (r, c) => r.q === 4 && c.fye === 12 ? `السنوية ${r.fy}` : `${QN[r.q]} ${r.fy}`;
+  const period = (r, c) => r.q === 4 ? `السنوية ${r.fy}` : `${QN[r.q]} ${r.fy}`;
   const confCls = c => c === 'عالية' ? 'c3' : c === 'متوسطة' ? 'c2' : '';
   const today = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); // توقيت الرياض
 
@@ -62,7 +62,7 @@
         </div>
         <div class="ced-col">
           <div class="ced-lbl" style="margin-bottom:7px">تواريخ الإعلان السابقة</div>
-          <div class="ced-grid"><div></div>${['ر1', 'ر2', 'ر3', c.fye === 12 ? 'السنوي' : 'ر4'].map(h => `<div class="h">${h}</div>`).join('')}
+          <div class="ced-grid"><div></div>${['ر1', 'ر2', 'ر3', 'السنوي'].map(h => `<div class="h">${h}</div>`).join('')}
             ${years.map(y => `<div class="y">${n(y)}</div>` + [1, 2, 3, 4].map(q => {
               const r = rs.find(r => r.fy === y && r.q === q);
               if (r) return `<div class="ced-cell ${r.sp}" title="${esc(period(r, c))}: ${dmy(r.d)} — بعد ${r.lag} يومًا من نهاية الفترة"><b class="ced-num">${dm(r.d)}</b><small>${n(r.lag)} يوم</small></div>`;
@@ -76,7 +76,7 @@
       <details class="ced-more"><summary>الإعلانات السابقة${hasProfit ? ' مع النتيجة' : ''} وحركة السهم (${n(rs.length)})</summary>
         <div class="ced-tw" tabindex="0"><table class="ced-table"><thead><tr><th>الفترة</th><th>تاريخ الإعلان</th><th>الوقت</th><th>أيام بعد نهاية الفترة</th>${hasProfit ? '<th>صافي الربح (مليون ريال)</th><th>التغير السنوي</th>' : ''}<th>حركة السهم أول جلسة</th><th>المصدر</th></tr></thead><tbody>
         ${rs.slice(-12).reverse().map(r => `<tr><td>${esc(period(r, c))}</td><td>${wd(r.d)} ${n(dmy(r.d))}</td><td>${n(r.tm || '—')}</td><td>${n(r.lag)}</td>
-          ${hasProfit ? `<td>${r.np == null ? '<span class="ced-muted">—</span>' : n(r.np.toLocaleString('en-US', { maximumFractionDigits: 1 }))}</td><td>${pct(r.yoy)}</td>` : ''}<td>${pct(r.rx, 2)}</td>
+          ${hasProfit ? `<td>${r.np == null ? '<span class="ced-muted">—</span>' : n(r.np.toLocaleString('en-US', { maximumFractionDigits: 2 }))}</td><td>${pct(r.yoy, 2)}</td>` : ''}<td>${pct(r.rx, 2)}</td>
           <td>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${SRC[r.src]}</a>` : SRC[r.src]}</td></tr>`).join('')}
         </tbody></table></div>
         <p class="ced-note">الموعد المتوقع = نهاية الفترة + وسيط أيام الإعلان في آخر ثلاث سنوات للفترة نفسها، ويُنقل من الجمعة والسبت إلى أقرب يوم تداول. حركة السهم متاحة منذ 2025.</p></details>`;
@@ -116,6 +116,7 @@
     order(panel, box);
   }
 
+  window.addEventListener('wasl:results',()=>{cache.clear();shown=null;paint();});
   function start() {
     paint();
     new MutationObserver(() => paint()).observe(document.body, { childList: true, subtree: true });
