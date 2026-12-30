@@ -31,16 +31,20 @@
     for(const k of ['pre','post'])if(rows[k].date!==session[k].date){
       rows[k].clear();rows[k].date=session[k].date;
     }
+    if(info.open)info.close();
     key=next;
     kind=session.regular?'':session.kind;
     try{if(sessionStorage.getItem('wasl-us-hours-off')===key)kind='';}catch{}
     sort='';checked=0;failed=false;
   }
   function paint(){
-    for(const b of buttons)b.setAttribute('aria-pressed',String(kind===b.dataset.session));
+    for(const b of buttons){
+      b.disabled=session.regular&&b.dataset.session==='pre';
+      b.setAttribute('aria-pressed',String(kind===b.dataset.session));
+    }
     order.disabled=!kind;order.value=sort;
     const el=$('ext-caption');
-    if(!kind){el.textContent='اختر جلسة لإظهار السعر الإضافي تحت السعر العادي.';return;}
+    if(!kind){el.textContent=session.regular?'السوق مفتوح · تظهر أسعار الجلسة العادية.':'اختر جلسة لإظهار السعر الإضافي تحت السعر العادي.';return;}
     const active=session.active&&kind===session.kind;
     const count=rows[kind].size;
     const source=failed?(count?'تعذر التحديث، تظهر آخر قراءة':'تعذّر الجلب، سنعيد المحاولة'):
@@ -74,34 +78,33 @@
   function schedule(){
     clearTimeout(timer);
     if(document.hidden)return;
-    const t=now(),w=windows(t);
-    const cadence=w.active||failed?15:120;
-    const boundaries=[w.pre.to,w.post.to,USMarketTime.start(USMarketTime.day(t))-19800,USMarketTime.close(USMarketTime.day(t))];
-    const seconds=Math.min(cadence,...boundaries.filter(b=>b>t).map(b=>b-t));
-    timer=setTimeout(poll,seconds*1000);
+    const ms=Date.now(),t=Math.floor(ms/1000),date=USMarketTime.day(t);
+    const cadence=session.active||failed?15000:120000;
+    const boundaries=[session.pre.to,session.post.to,USMarketTime.start(date)-19800,USMarketTime.close(date)];
+    const delay=Math.min(cadence,...boundaries.map(b=>b*1000-ms).filter(d=>d>0));
+    timer=setTimeout(poll,delay);
   }
   async function poll(){
-    if(waiting||document.hidden)return;
+    if(document.hidden)return;
     const before=key;
     transition();
     if(before!==key)redraw();
-    if(!kind){schedule();return;}
+    // Keep the opening bell independent of slow or failed quote requests.
+    schedule();
+    if(!kind||waiting)return;
     waiting=true;
-    const start=Date.now();
+    const requestKey=key;
     try{
       const res=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.timeout(13500)});
       if(!res.ok)throw Error('feed');
       const incoming=await res.json();
       transition();
-      failed=!accept(incoming);
-    }catch{failed=true;}
+      if(requestKey===key&&kind)failed=!accept(incoming);
+    }catch{if(requestKey===key)failed=true;}
     finally{
       waiting=false;
+      transition();
       redraw();
-      schedule();
-      if(session.active&&kind&&now()+15<session[session.kind].to&&!document.hidden){
-        clearTimeout(timer);timer=setTimeout(poll,Math.max(1000,15000-(Date.now()-start)));
-      }
     }
   }
   function get(stock){
@@ -116,11 +119,15 @@
     }
     const hint=labels[kind]+' · '+(q.at?'وقت السعر '+iso(clock.format(q.at*1000)):'وقت الفحص '+iso(clock.format(q.checked*1000)))+' بتوقيت نيويورك';
     const price=`<button class="ext-value" type="button" data-ext-stock="${stock.symbol}" title="${hint}" aria-label="${labels[kind]} ${stock.symbol} ${cash(q.price)}">${icon(kind)}${iso(cash(q.price))}</button>`;
-    const pct=`<span class="ext-pct ${q.pct>0?'ext-up':q.pct<0?'ext-down':''}">${iso(change(q.pct).replace('<','&lt;'))}</span>`;
+    // Keep two decimal places in both rows, with finer detail in the dialog.
+    const tiny=q.pct!==0&&Math.abs(q.pct)<.005;
+    const label=tiny?(q.pct<0?'-':'+')+'&lt;0.01%':change(q.pct);
+    const pct=`<span class="num ext-pct ${q.pct>0?'up':q.pct<0?'down':'flat'}">${iso(label)}</span>`;
     return [price,pct];
   }
   for(const button of buttons)button.addEventListener('click',()=>{
     transition();const k=button.dataset.session;
+    if(k==='pre'&&session.regular){redraw();schedule();return;}
     kind=kind===k?'':k;sort='';
     try{sessionStorage.setItem('wasl-us-hours-off',kind?'':key);}catch{}
     redraw();poll();

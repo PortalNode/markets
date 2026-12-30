@@ -5,33 +5,40 @@
 #extended-hours :is(button,select),#ext-info button{border:1px solid var(--pf-line);background:var(--e7-tile);font:inherit;color:inherit;border-radius:9px;padding:7px 12px;cursor:pointer;font-weight:650;min-height:36px}
 #extended-hours button{display:inline-flex;align-items:center;gap:6px}
 #extended-hours button[aria-pressed=true]{background:var(--pf-gold-soft);color:var(--pf-gold);border-color:color-mix(in srgb,var(--pf-gold) 48%,transparent)}
-#extended-hours select:disabled{opacity:.55;cursor:default}
+#extended-hours :is(button,select):disabled{opacity:.55;cursor:default}
 #extended-hours :is(button,select):hover{border-color:var(--pf-gold)}
 #ext-caption{margin-inline-start:auto;font-size:12px;color:var(--pf-muted)}
 #ext-note{margin:7px 0 0;color:var(--pf-muted);font-size:12px}
-#sectors .ext-value,#sectors .ext-pct,#sectors .ext-blank{direction:rtl;display:flex;align-items:center;justify-content:center;gap:4px;width:100%;margin:4px auto 0;font:inherit;font-size:12px;font-weight:700;line-height:1.5;min-height:21px;white-space:nowrap;color:var(--pf-muted);font-variant-numeric:tabular-nums}
+#sectors .ext-value,#sectors .ext-blank{direction:rtl;display:flex;align-items:center;justify-content:center;gap:4px;width:100%;margin:4px auto 0;font:inherit;font-size:12px;font-weight:700;line-height:1.5;min-height:21px;white-space:nowrap;color:var(--pf-muted);font-variant-numeric:tabular-nums}
 /* Reserve the same icon gutter for both lines, including rows without a quote. */
 #sectors td:nth-child(3):has(.ext-value,.ext-blank){text-align:right;padding-right:18px}
 #sectors td .price,#sectors td .ext-value{font:700 12.5px var(--font);font-variant-numeric:tabular-nums}
 #sectors .ext-value{position:relative;justify-content:flex-start;border:none;padding:0;background:none;cursor:pointer;color:var(--pf-gold)}
 #sectors .ext-value:hover{text-decoration:underline}
 #sectors .ext-value svg{position:absolute;left:calc(100% + 3px);top:50%;transform:translateY(-50%);width:13px;height:13px}
-#sectors .ext-up{color:#60dfab}#sectors .ext-down{color:#ff8492}
-html[data-theme=light] #sectors .ext-up{color:#00704c}html[data-theme=light] #sectors .ext-down{color:#ba1739}
+/* Use the daily change badge and its theme colors for both percentages. */
+#sectors td:nth-child(4):has(.ext-pct,.ext-blank){text-align:right}
+#sectors td:nth-child(4):has(.ext-pct,.ext-blank) .num{font-weight:700;line-height:17px;padding:2px 8px}
+#sectors td .ext-pct{display:block;width:max-content;margin:4px 0 0 auto}
 #ext-info{box-sizing:border-box;width:min(94vw,420px);padding:22px;border-radius:17px;color:var(--pf-ink);background:var(--pf-bg);border:1px solid var(--pf-line);font-size:14px;line-height:1.8}
 #ext-info::backdrop{background:#0009}
 #ext-info h3{font-size:18px;margin:0 0 6px}#ext-info p{margin:6px 0;color:var(--pf-muted)}
 #ext-info strong{color:var(--pf-gold);font-size:21px}#ext-info form{margin:16px 0 0}
 #extended-hours :focus-visible,#sectors .ext-value:focus-visible,#ext-info button:focus-visible{outline:2px solid var(--pf-gold);outline-offset:2px}
 @media(min-width:761px){
- #sectors .ext-pct,#sectors .ext-blank{justify-content:flex-start}
+ #sectors .ext-blank{justify-content:flex-start}
+}
+@media(min-width:761px) and (max-width:1000px){
+ #sectors table:has(.ext-pct,.ext-blank) col.col-day{width:86px}
 }
 @media(max-width:760px){
  #extended-hours{padding:10px}.ext-options{display:grid;grid-template-columns:1fr 1fr;width:100%}
  #extended-hours button{padding:8px 3px;justify-content:center;font-size:12px}
  #extended-hours select{width:100%;font-size:14px}#ext-caption{margin:0}
  #extended-hours :is(#ext-caption,#ext-note){font-size:11.5px}
- #sectors .ext-pct{font-size:11.5px}
+ #sectors td:nth-child(4):has(.ext-pct,.ext-blank){padding-inline:2px}
+ #sectors td:nth-child(4):has(.ext-pct,.ext-blank) .num{font-size:11.5px;padding-inline:3px}
+ #sectors table:has(.ext-pct,.ext-blank) col.col-day{width:64px}
  #sectors table:has(.ext-value,.ext-blank) col.col-price{width:66px}
  #sectors td:nth-child(3):has(.ext-value,.ext-blank){padding-right:15px;padding-left:2px}
  #sectors td:has(.ext-value,.ext-blank) .price,#sectors td .ext-value{font-size:11.5px}
