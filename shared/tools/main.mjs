@@ -83,7 +83,7 @@ function start(id){
       <h3>النتائج المالية · ${L(reports.length)}</h3>
       ${reports.map(a=>`<div class="wt-line"><a href="${result(a.s)}">${name(a.s)}</a><span>${a.revised?'تعديل نتيجة':'نتيجة جديدة'} · ${L(esc(a.period))}</span></div>`).join('')||'<p>لا توجد نتائج جديدة.</p>'}
       <h3>الإعلانات والتوزيعات · ${L(links.length)}</h3>${links.join('')||'<p>لا توجد إضافات في المصادر المتاحة.</p>'}`:''}
-      ${!sa?'<p>يشمل الملخص التوزيعات المرصودة. '+(meta.filingsThrough?'إفصاحات الشركات متاحة حتى '+L(meta.filingsThrough):'فهرس الإفصاحات الأمريكية غير متاح حاليًا.')+'</p>':''}
+      ${!sa?'<p>يشمل الملخص إعلانات الأرباح والتوزيعات المرصودة. '+(meta.filingsThrough?'إفصاحات الشركات متاحة حتى '+L(meta.filingsThrough):'فهرس الإفصاحات الأمريكية الأخرى غير متاح حاليًا.')+'</p>':''}
       <button data-action="reset">بدء مقارنة جديدة من الآن</button>`;
   }
   function healthView(){

@@ -23,6 +23,10 @@ for(const market of ['sa','us']){
       assert(existsSync(path+r.page),r.page);
     }
     for(const e of info.announcements)assert(listed.includes(e.symbol));
+    if(market==='us'){
+      assert(info.announcements.some(a=>a.type==='dividend'));
+      assert(info.announcements.some(a=>a.type==='earnings'));
+    }else assert(info.announcements.some(a=>a.url?.startsWith('https://www.saudiexchange.sa/')));
     for(const file of ['index.html','portfolio.html','technical-analysis.html'])assert.match(readFileSync(path+file,'utf8'),/tools\/main.mjs/);
   });
   test(market+' cloud scope includes holdings, favorites, watchlist and drawings only',async()=>{

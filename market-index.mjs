@@ -38,7 +38,7 @@ export function marketIndex(root,id,data,closes) {
       for(const [t,amount] of d.values.slice(-2)) events.push({symbol,t,id:'div-'+t,title:'⁧توزيع نقدي بقيمة ⁦'+amount+'⁩ دولار للسهم⁩',type:'dividend'});
     }
     if(existsSync(join(root,'filings.json'))){
-      const f=read('filings.json');filingsThrough=f.days.at(-1);events.push(...f.items);
+      const f=read('filings.json');filingsThrough=f.days.at(-1);events.push(...f.items,...(f.earnings||[]));
     }
   }
   const signals=read('scanner/signals.json');
