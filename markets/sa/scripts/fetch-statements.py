@@ -159,7 +159,7 @@ def cached_xbrl(name):
     return None
 
 
-def download_xbrl(url):
+def download_xbrl(url,read_public=None):
     if not re.fullmatch(r"https://www\.saudiexchange\.sa/Resources/XBRL_DOCS/[A-Za-z0-9_-]+\.html", url):
         return None
     name = url.rsplit("/", 1)[-1]
@@ -169,7 +169,8 @@ def download_xbrl(url):
     for attempt in range(1, 4):
         throttle()
         try:
-            status, text = page().evaluate(JS_FETCH, url)
+            status, text = (200,read_public(url)) if read_public else page().evaluate(JS_FETCH, url)
+            if read_public and "نهاية الفترة" not in text:status=0
         except Exception as e:
             status, text = 0, str(e)
             _pw["page"] = None
@@ -199,14 +200,23 @@ def fetch_company(slug, sector, sym, name, force=False):
         prev = json.loads(out_path.read_text(encoding="utf-8"))
         if prev.get("files") and all(cached_xbrl(f["file"]) for f in prev["files"] if f.get("file")):
             return prev
-    res = read_company_page(sym)
+    res=read_public=None
+    if os.getenv('CURL_IMPERSONATE_BIN'):
+        try:
+            from public_statements import issuer
+            throttle()
+            res,read_public=issuer(PROFILE_URL.format(sym=sym),sym)
+            print("Public summary tables",len(res['summary']),"files",len(res['files']),flush=True)
+        except Exception as e:
+            print("Public statement reader:",str(e)[:80],flush=True)
+    if not res:res = read_company_page(sym)
     if not res.get("files") and not res.get("summary") and out_path.exists():
         return {"files": [], "summary": [], "error": res.get("error") or "no fresh filings"}
     record = {"symbol": sym, "name": name, "slug": slug, "sector": sector, "pageTitle": res.get("title"),
               "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%S"), "error": res.get("error") if not res.get("files") else None,
               "summary": res.get("summary", []), "files": []}
     for f in needed(res.get("files", [])):
-        path = download_xbrl(f["url"])
+        path = download_xbrl(f["url"],read_public)
         record["files"].append({**f, "file": path.name if path else None})
     PAGES_DIR.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")

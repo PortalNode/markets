@@ -115,7 +115,7 @@ def result_period(title):
     t = normalize(title)
     if not re.search(r'(النتائج|نتائجها) المالية', t) or 'المنتهي' not in t:
         return None
-    if re.search(r'عدم (?:ال)?تمكن|عدم (?:ال)?قدرة|لقاء|اجتماع|تأخر|تأجيل|تصحيح|تعديل|مؤتمر', t):
+    if re.search(r'تقديري|عدم (?:ال)?تمكن|عدم (?:ال)?قدرة|لقاء|اجتماع|تأخر|تأجيل|تصحيح|تعديل|مؤتمر', t):
         return None
     try:
         pe = parse_period_end(t.split('المنتهي')[-1])
@@ -200,7 +200,7 @@ def import_feed(store, listed):
         if sym not in listed:
             continue
         for item in doc.get('items', []):
-            if re.search(r'عدم (?:ال)?تمكن|عدم (?:ال)?قدرة|تأجيل|تأخر',normalize(item.get('title',''))):
+            if re.search(r'تقديري|عدم (?:ال)?تمكن|عدم (?:ال)?قدرة|تأجيل|تأخر',normalize(item.get('title',''))):
                 for key,old in list(store.dates.get(sym,{}).items()):
                     if old.get('url') and old['url']==item.get('url') and old['src']=='tadawul':
                         del store.dates[sym][key]

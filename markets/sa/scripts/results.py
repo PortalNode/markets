@@ -60,7 +60,7 @@ def period_key(sym,end,months):
     return str(fy-int(rule.get('byStart',False)))+'Q'+str(q)
 
 def declared_scale(body):
-    names={'مليون':1,'ملايين':1,'الاف':1000,'الف':1000,'حقيقي':1000000,'ريال':1000000}
+    names={'مليار':.001,'مليارات':.001,'مليون':1,'ملايين':1,'الاف':1000,'الف':1000,'حقيقي':1000000,'ريال':1000000}
     units=re.findall(r'جميع الارقام بال\s*\(\s*([^)]*?)\s*\)\s*ريال سعودي',norm(body))
     scales={names.get(x) for x in units}
     if units and (len(scales)!=1 or None in scales):raise ValueError('units')
@@ -89,20 +89,20 @@ def scale_from_history(rows,anchors):
     # Legacy exports sometimes omitted the unit. Require independent matches
     # to at least two archived amounts, never infer a scale from magnitude.
     scores={}
-    for scale in [1,1000,1000000]:
+    for scale in [.001,1,1000,1000000]:
         hits=set()
         for group,i,reference in anchors:
             for k,vals in rows[group].items():
                 ref=reference.get(k)
                 if k=='eps' or not ref or vals[i] is None or abs(ref)<.1:continue
-                if abs(float(vals[i]/scale)-ref)<=max(.015,abs(ref)*.0008):hits.add(k)
+                if abs(float(vals[i]/Decimal(str(scale)))-ref)<=max(.015,abs(ref)*.0008):hits.add(k)
         scores[scale]=len(hits)
     winners=[s for s,n in scores.items() if n>=2]
     if len(winners)!=1:raise ValueError('units')
     return winners[0]
 
 def convert(row,index,scale):
-    values={k:float(v[index]/(1 if k=='eps' else scale)) for k,v in row.items() if len(v)>index and v[index] is not None}
+    values={k:float(v[index]/(1 if k=='eps' else Decimal(str(scale)))) for k,v in row.items() if len(v)>index and v[index] is not None}
     if 'financingIncome' in values and 'investmentIncome' in values:
         values['netFinancingIncome']=round(values['financingIncome']+values['investmentIncome'],6)
     return values
@@ -126,7 +126,7 @@ def parse(sym,item,end,months,annual,quarterly,checked=None):
     explicit=declared_scale(item['body'])
     anchors=[('q',0,qs.get(key,{})),('q',1,qs.get(prev,{}))]
     if q==4:anchors+=[('period',0,year.get(y,{})),('period',1,year.get(y-1,{}))]
-    if checked:anchors.append(('period',0,checked))
+    if checked:anchors.append(('period' if q==4 else 'q',0,checked))
     scale=explicit or scale_from_history(raw,anchors)
     v=convert(raw['period'],0,scale);p=convert(raw['period'],1,scale)
     standalone=convert(raw['q'],0,scale)
@@ -141,7 +141,12 @@ def parse(sym,item,end,months,annual,quarterly,checked=None):
         if vals[1]>0 and abs(calc-float(vals[2]))<=max(.15,abs(calc)*.002):
             changes[k]=float(vals[2])
         elif k=='netProfit' and abs(vals[1])>10 and abs(abs(calc)-abs(float(vals[2])))>max(1,abs(calc)*.05):raise ValueError('change')
-    return dict(id=item['id'],key=key,end=end.isoformat(),t=item['t'],url=item['url'],scale=scale,
+    # Preserve actual printed precision. A value of 5 million may represent
+    # 4.718 million, whereas 5.00 million is materially different.
+    printed=raw['period' if q==4 else 'q']
+    radius={k:float(Decimal('0.5').scaleb(vs[0].as_tuple().exponent)/(1 if k=='eps' else Decimal(str(scale))))
+            for k,vs in printed.items() if vs[0] is not None}
+    return dict(id=item['id'],key=key,radius=radius,end=end.isoformat(),t=item['t'],url=item['url'],scale=scale,
         unitSource='disclosure' if explicit else 'matched',values=v,previous=p,changes=changes,quarter=standalone)
 
 def entities(root):
@@ -167,12 +172,14 @@ def collect(only=None):
         for x in read(DIST/f'announcements/{sym}.json',{}).get('items',[]):
             detail=details.get(sym+'-'+x['id'])
             if detail:x=dict(x,body=detail)
+            if 'تقديري' in norm(x['title']) and x['id'] in records:records[x['id']]['estimate']=True
             result=candidates(x)
             if not result:continue
             end,months=result
             check=verification.get(sym,{}).get(str(end),{}).get('values')
             try:
                 row=parse(sym,x,end,months,a,q,check)
+                if 'تقديري' in norm(x['title']):row['estimate']=True
                 row['correction']=bool(re.search('تصحيح|تعديل|الحاق',norm(x['title'])))
             except (ValueError,KeyError,InvalidOperation) as err:
                 if records.get(x['id'],{}).get('values'):continue
@@ -186,14 +193,16 @@ def last_quarter(full,nine):
     return {k:float(Decimal(str(full[k]))-Decimal(str(nine[k]))) for k in sorted(FLOW)
             if k in full and k in nine and None not in (full[k],nine[k])}
 
-def close_enough(a,b):
-    return abs(a-b)<=max(.025,abs(b)*.002)
+def close_enough(a,b,r=None,metric='netProfit'):
+    radius=(r or {}).get('radius',{}).get(metric,0)
+    return abs(a-b)<=max(.025,abs(b)*.002,radius+.000001)
 
 def select(sym,rows,a,q,checks):
     initial=read(STORE/'references.json').get(sym,{})
     reports={k:dict(r,key=k,reference=True) for k,r in initial.items()}
     invalid=[]
     for r in sorted(rows.values(),key=lambda x:(x['t'],x['id'])):
+        if r.get('estimate'):continue
         if r.get('error'):
             invalid.append(r);continue
         k=r['key']
@@ -202,7 +211,7 @@ def select(sym,rows,a,q,checks):
         # Never replace an older archive with a divergent inferred-unit record.
         old=q.get('quarters',{}).get(k,{}) if not k.endswith('4') else next((y['values'] for y in a['years'] if y['year']==int(k[:4])),{})
         current=r['quarter'] if not k.endswith('4') else r['values']
-        if r['unitSource']=='matched' and old.get('netProfit')!=None and current.get('netProfit')!=None and not close_enough(current['netProfit'],old['netProfit']):
+        if r['unitSource']=='matched' and old.get('netProfit')!=None and current.get('netProfit')!=None and not close_enough(current['netProfit'],old['netProfit'],r) and 'netProfit' not in checks.get(r['end'],{}).get('values',{}):
             invalid.append(dict(r,error='variance'));continue
         reports[k]=dict(r)
     for k,r in list(reports.items()):
@@ -210,11 +219,12 @@ def select(sym,rows,a,q,checks):
         expected=verified.get('values',{})
         actual=r['values'] if k.endswith('4') else r.get('quarter',{})
         common=set(expected)&set(actual)
-        if 'netProfit' in common and all(close_enough(actual[m],expected[m]) for m in common):
+        if 'netProfit' in common and all(close_enough(actual[m],expected[m],r,m) for m in common):
             r['matched']=verified['url']
         elif 'netProfit' in common:
             invalid.append(dict(r,error='statement'))
             del reports[k]
+    for r in reports.values():r.pop('radius',None)
     return reports,invalid
 
 def merge_statements(out,slug,companies,patches):
